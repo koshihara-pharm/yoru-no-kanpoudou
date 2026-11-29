@@ -372,6 +372,17 @@
       if (c.width !== w || c.height !== h) { c.width = w; c.height = h; gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight); } // 端末が、たのんだ大きさより小さい画面しかくれないことがあるので、じっさいの大きさを使う
     }
 
+    // 動く人形が、ほんとうに絵を描きおえているかを、見る（胸のあたりが、すきとおっていないか）。
+    // 人形は、出はじめや、大きさが変わった直後に、一瞬、何も描いていないことがある。そのまま、うつしとると、なつめ君が消えたり、暗くなったりする
+    const mc = document.createElement("canvas"); mc.width = mc.height = 4; const mx = mc.getContext("2d", { willReadFrequently: true });
+    let liveOk = 0, liveW = 0;
+    function miete(av) {
+      try {
+        mx.clearRect(0, 0, 4, 4); mx.drawImage(av, av.width * 0.44, av.height * 0.56, av.width * 0.12, av.height * 0.08, 0, 0, 4, 4);
+        const d = mx.getImageData(0, 0, 4, 4).data; for (let i = 3; i < d.length; i += 4) if (d[i] < 200) return false;
+        return true;
+      } catch (e) { return false; }
+    }
     let now0 = performance.now(), faceNow = "", frames = 0, fpsT = 0, fpsN = 0, fps = 0;
     function tick(now) {
       if (dead) return;
@@ -408,7 +419,9 @@
           g3.activeTexture(g3.TEXTURE0);
           let live = false;
           if (LIVE && face === "matsu" && !liveNg && avatar && scene.classList.contains("live") && avatar.width > 1) {
-            try { g3.bindTexture(g3.TEXTURE_2D, liveTex); put(g3, avatar, false, true); live = true; } catch (e) { liveNg = true; }
+            if (avatar.width !== liveW) { liveW = avatar.width; liveOk = 0; }
+            if (liveOk < 6) liveOk = miete(avatar) ? liveOk + 1 : 0; // 6こま続けて、ちゃんと描けていたら、使いはじめる。それまでは、止まった絵
+            if (liveOk >= 6) { try { g3.bindTexture(g3.TEXTURE_2D, liveTex); put(g3, avatar, false, true); live = true; } catch (e) { liveNg = true; } }
           }
           if (!live) g3.bindTexture(g3.TEXTURE_2D, r.img);
           g3.uniform1f(u3("atama"), live ? 1 : 0);
