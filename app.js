@@ -13,7 +13,35 @@
   const TU = D.tune;
   const $ = function (id) { return document.getElementById(id); };
   const q = new URLSearchParams(location.search);
-  const FAST = q.has("fast"); // 確かめる用。文字送りと間をなくす
+  let FAST = q.has("fast"); // 確かめる用。文字送りと間をなくす（戻るボタンで、そこまでを早送りするときにも、いちど true にする）
+  const FAST0 = FAST;
+  // ---------- 戻るボタン（2026-11-28）----------
+  // 遊ぶ人がえらんだことを、順に覚えておく（LOG）。「戻る」を押すと、さいごの1つを外して、ページを開きなおし、そこまでを早送りでやりなおす。
+  // 覚えたものは、開きなおす間だけ、このブラウザの中（sessionStorage）に置き、読んだらすぐ消す。どこにも送らない
+  const MODORU_KEY = "uranai_modoru";
+  let LOG = [], REPLAY = [];
+  function logPush(e) { LOG.push(e); modoruMiseru(); }
+  function modoruMiseru() { const b = document.getElementById("modoru"); if (b) b.hidden = !(LOG.length && !REPLAYING && S && !S.done); }
+  let MODOTTA = false; // 「戻る」で開きなおした所か
+  let REPLAYING = false; // 早送りの途中か
+  function replayOwari() {
+    REPLAY = []; REPLAYING = false; FAST = FAST0; modoruMiseru();
+    if (MODOTTA) { // もどった先の画面で、ひとこと出す
+      MODOTTA = false;
+      const el = document.getElementById("modotta");
+      if (el) { el.hidden = false; setTimeout(function () { el.hidden = true; }, 1900); }
+    }
+  }
+  // 確かめる用の記録（2026-11-27）。開く場所の終わりに ?kiroku をつけたときだけ動く。
+  // 答えと、そのつどの体質の点を、このページの中（window.URANAI_KIROKU）にだけ残す。どこにも送らない。保存もしない（閉じると消える）
+  const KIROKU = q.has("kiroku");
+  window.URANAI_KIROKU = [];
+  function rec(nani, moji) {
+    if (!KIROKU) return;
+    const ten = {};
+    Object.keys(S.scores).forEach(function (t) { ten[D.types[t].term.replace(/（.*/, "")] = Math.round(S.scores[t] * 10) / 10; });
+    window.URANAI_KIROKU.push({ nani: nani, moji: moji, ten: ten });
+  }
   const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); // 光やゆれを弱める
   const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, FAST ? 0 : ms); }); };
 
@@ -214,6 +242,11 @@
   }
 
   function choose(options, layout) {
+    if (REPLAY.length) {
+      const e = REPLAY[0];
+      if (e.k === "c" && options[e.i]) { REPLAY.shift(); LOG.push(e); $("answers").innerHTML = ""; return Promise.resolve(options[e.i]); }
+    }
+    if (REPLAYING) replayOwari();
     return new Promise(function (res) {
       const box = $("answers");
       box.innerHTML = "";
@@ -229,6 +262,7 @@
           if (T.typing && T.finish) T.finish();
           box.innerHTML = "";
           NAT("answered");
+          logPush({ k: "c", i: options.indexOf(o) });
           res(o);
         });
         box.append(b);
@@ -341,16 +375,18 @@
   // 体質の一覧は、data.js の types から読む（数も名前も、ここには書かない。同じ点のときは、types に書いた順）
   const ORDER = Object.keys(D.types);
   // 体の当ての数（flow の ate の n の合計）。印の数は、これに悩みの当て（1〜3回）が足される
-  const BODY = D.flow.reduce(function (n, st) { return n + (st.do === "ate" ? (st.n || 1) : st.do === "kagami" ? 1 : st.do === "meguri" ? 1 : 0); }, 0);
+  const BODY = D.flow.reduce(function (n, st) { return n + (st.do === "ate" ? (st.n || 1) : st.do === "kagami" ? 1 : st.do === "meguri" ? 1 : st.do === "ichiran" ? 6 : 0); }, 0); // まぜた絵の一覧（mazeru）は、的中に数えない
   let S = null;
 
   function reset() {
+    LOG = [];
     S = {
       scores: ORDER.reduce(function (o, t) { o[t] = 0; return o; }, {}),
       profile: {}, shita: {}, phase: "", done: false,
       asked: 0, askedNames: {}, answers: [],      // 問い
       usedGuess: {}, last: null, lastMiss: false, // 体の当て
       marks: [], bodyMarks: [], hitWords: [], guessMissCats: {},
+      itta: [], // 今夜、なつめが言ったこと（結果の札に、〇×つきで出す）
       nayamiUsed: {}, nayamiMissCats: {}, nayamiTries: 0, // 悩みの当て
       nayami: "", nayamiCat: "", nayamiHow: "",   // nayamiHow: atari 当たり / chikai 近い / kiita 教えてもらった / ""
       told: "", toldLabel: "",
@@ -472,7 +508,7 @@
             else b.innerHTML = o.icon;
             const sp = document.createElement("span"); sp.textContent = o.label; b.append(sp);
           }
-          else b.textContent = o.label;
+          else b.textContent = o.label.replace(/｜/g, "\n"); // 「｜」は、そこで行を折る印（画面には出ない）
           if (o.label.length >= 6) b.classList.add("long");
           b.setAttribute("aria-pressed", "false");
           b.addEventListener("click", function () {
@@ -501,6 +537,13 @@
           S.profile[row.id] = o ? o.v : "";
           if (o && o.w) addW(o.w);
         });
+        // wIf: はじめの札の答えが合う人にだけ足す点（「冷えのぼせ」は、年齢と月のもので、読み方が変わる）
+        P.rows.forEach(function (row) {
+          const o = picked[row.id];
+          if (o && o.wIf) o.wIf.forEach(function (c) { if (matches(c.when)) addW(c.w); });
+        });
+        logPush({ k: "p", picks: P.rows.reduce(function (m, row) { if (picked[row.id]) m[row.id] = row.options.indexOf(picked[row.id]); return m; }, {}) });
+        rec("札", P.title + "｜" + P.rows.filter(function (row) { return picked[row.id]; }).map(function (row) { return row.label + ": " + picked[row.id].label.replace(/｜/g, ""); }).join(" / "));
         if (S.profile.sex === "m") S.profile.tsuki = "nai";
         // わたす: なつめのはんこが落ちる → 一拍 → 札が水晶に吸いこまれる → 水晶が返事をする
         if (!FAST) {
@@ -527,6 +570,16 @@
       };
       $("profile").hidden = false;
       $("profile").scrollTop = 0;
+      // 早送り: 覚えた丸をつけて、そのままわたす
+      if (REPLAY.length && REPLAY[0].k === "p") {
+        const e = REPLAY.shift();
+        P.rows.forEach(function (row) {
+          const i = e.picks[row.id];
+          if (i != null && !rowEls[row.id].hidden) rowEls[row.id].querySelectorAll(".pf-chip")[i].click();
+        });
+        if (!ok.disabled) ok.onclick();
+        else replayOwari();
+      } else if (REPLAYING) replayOwari();
     });
   }
 
@@ -541,6 +594,7 @@
     const o = await choose(shuffled(sc.options));
     addW(o.w);
     S.answers.push({ sc: sc, o: o });
+    rec("問い", sc.name + ": " + o.label);
     S.askedNames[sc.name] = true;
     S.asked++;
     setClear(S.asked / TU.suishoToi);
@@ -577,22 +631,23 @@
 
   // ---------- 体のしるしを当てる ----------
   // big が true のものは、体のしるしを2つ当てる段（size m）で先に使う。鏡がいるもの（check）は、あとまわし
-  function nextGuess(t, wantBig) {
+  function nextGuess(t, wantBig, koko) {
     let best = null, bestR = 9;
     D.types[t].guesses.forEach(function (g, i) {
       if (S.usedGuess[t + i] || (g.when && !matches(g.when))) return;
+      if (koko != null && !!g.koko !== koko) return; // koko: true ここだけの話だけ / false 体のしるしだけ
       const r = g.check ? 2 : (!!g.big === wantBig ? 0 : 1);
       if (r < bestR) { best = { g: g, key: t + i }; bestR = r; }
     });
     return best;
   }
 
-  async function guessOne(size, lead) {
+  async function guessOne(size, lead, koko) {
     const t = top();
     if (S.last && t !== S.last && S.lastMiss) { fx(null); await speak(D.replies.switched, "soft"); await pause(); }
     S.last = t;
     for (;;) {
-      const c = nextGuess(t, size !== "s");
+      const c = nextGuess(t, size !== "s", koko);
       if (!c) return;
       S.usedGuess[c.key] = true;
       const g = c.g;
@@ -608,8 +663,10 @@
       if (a.v === "skip") { fx(null); pulse(); SND.nudge(); await sayShort(D.replies.skip); continue; }
       S.scores[t] += a.v === "hit" ? TU.ten.atari : a.v === "some" ? TU.ten.tokidoki : TU.ten.hazure;
       S.lastMiss = a.v === "miss";
+      rec("当て", D.types[t].term + "「" + g.text + "」→ " + (a.v === "hit" ? "ある" : a.v === "some" ? "ときどき" : "ない"));
       if (a.v === "miss" && g.cat) S.guessMissCats[g.cat] = true;
-      if (a.v !== "miss" && g.word) S.hitWords.push({ t: t, word: g.word, big: !!g.big, cat: g.cat || "" });
+      if (a.v !== "miss" && g.word) S.hitWords.push({ t: t, word: g.word, text: g.text, big: !!g.big, cat: g.cat || "" });
+      S.itta.push({ text: g.text.replace(/。$/, ""), ok: a.v });
       if (a.v === "hit") {
         await hitFx(size);
         mark("hit", true);
@@ -801,8 +858,9 @@
       if (oshieta(r.ate)) { cell.classList.add("maru"); n++; }
       const pic = document.createElement("div");
       pic.className = "hy-pic";
-      const im = document.createElement("img"); im.src = r.img; im.alt = "";
-      pic.append(im);
+      // 絵がまだないますは、字だけの札にする（気虚と血虚。絵は、あとで足す）
+      if (r.img) { const im = document.createElement("img"); im.src = r.img; im.alt = ""; pic.append(im); }
+      else { cell.classList.add("moji"); const ji = document.createElement("span"); ji.textContent = r.ji || ""; pic.append(ji); }
       const cap = document.createElement("figcaption"); cap.textContent = r.label.replace(/｜/g, "​"); // 「｜」は、行を折ってよい所の印
       cell.append(pic, cap);
       grid.append(cell);
@@ -811,6 +869,50 @@
     scene.classList.add("hyou-on");
     SND.pop();
     return n;
+  }
+  // 言い当てたことの札（表のかわり。2026-11-27）。今夜「ある／ときどき」と答えた当てに、朱の丸
+  async function showAtari() {
+    const F = D.atariFuda || {}, TY = D.types[S.type];
+    const hits = S.hitWords.filter(function (h) { return h.t === S.type; }).map(function (h) { return h.text; });
+    $("hyTitle").textContent = TY.term;
+    const grid = $("hyGrid");
+    grid.innerHTML = "";
+    grid.classList.add("list");
+    const ul = document.createElement("ul");
+    hits.forEach(function (x) { const li = document.createElement("li"); li.textContent = x; ul.append(li); });
+    if (!hits.length) { const li = document.createElement("li"); li.className = "nashi"; li.textContent = F.none || ""; ul.append(li); }
+    grid.append(ul);
+    $("hyou").hidden = false;
+    scene.classList.add("hyou-on");
+    SND.pop();
+    if (hits.length && F.lead) { await speak(F.lead, "soft"); }
+    await pause();
+    hideHyou();
+    grid.classList.remove("list");
+  }
+  // 全体像のカード（絵・呼び名・3行）を、札に出す。title は、札の題
+  function drawHitori(t, title) {
+    const TY = D.types[t];
+    $("hyTitle").textContent = title;
+    const grid = $("hyGrid");
+    grid.innerHTML = "";
+    grid.classList.add("hitori");
+    const im = document.createElement("img"); im.src = TY.cardImg; im.alt = "";
+    const na = document.createElement("h3"); na.textContent = TY.na.replace(/｜/g, "");
+    const ul = document.createElement("ul");
+    (TY.card || []).forEach(function (x) { const li = document.createElement("li"); li.textContent = x; ul.append(li); });
+    grid.append(im, na, ul);
+    $("hyou").hidden = false;
+    scene.classList.add("hyou-on");
+    SND.pop();
+  }
+  // 名前を明かすときに、全体像のカードを1枚見せる（えらばせない）
+  async function showCardAto() {
+    drawHitori(S.type, D.types[S.type].term);
+    await speak((D.cardAto || {}).line || "", "soft");
+    await pause();
+    hideHyou();
+    $("hyGrid").classList.remove("hitori");
   }
   function hideHyou() { $("hyou").hidden = true; scene.classList.remove("hyou-on"); }
 
@@ -821,8 +923,8 @@
     await speak("……", "think");
     await beat(700);
     scene.classList.remove("think"); // 目をとじたまま、水晶の中に、体質の名前が見えてくる
-    $("inBall").innerHTML = "<span class=\"in-ji\"></span>";
-    $("inBall").firstChild.textContent = Z.ji || "";
+    // 水晶の中に体質の名前の字を出すのは、やめた（2026-11-29。ユーザー: いらない）。tune.suishoJi を true にすると、また出る
+    if (TU.suishoJi) { $("inBall").innerHTML = "<span class=\"in-ji\"></span>"; $("inBall").firstChild.textContent = Z.ji || ""; }
     setClear(1);
     scene.classList.add("reveal");
     SND.reveal();
@@ -830,7 +932,9 @@
     await pause();
     fx(null);
     await say(Z.setsumei);
-    for (const H of [Z.tokuchou, Z.fuchou]) {
+    if (TU.hyou === false && !S.ichiran) await showAtari();
+    if (TU.cardAto && D.types[S.type].card) await showCardAto();
+    for (const H of (TU.hyou === false ? [] : [Z.tokuchou, Z.fuchou])) {
       if (!H) continue;
       await speak(H.mae, "soft");
       await beat(900);
@@ -927,6 +1031,7 @@
         if (c.o) {
           addW(c.o.w);
           S.shita[row.id] = c.o.v;
+          rec("舌", row.label + ": " + c.o.label);
           // 種明かしで取りあげられるように、場面の答えと同じ形で覚えておく
           if (c.o.tell) S.answers.push({ sc: { name: row.name, eye: c.o.eye || row.eye, shita: true }, o: c.o });
         }
@@ -962,6 +1067,7 @@
       mihon("");
       S.scores[t] += a.v === "hit" ? TU.ten.atari : a.v === "some" ? TU.ten.tokidoki : TU.ten.hazure;
       S.lastMiss = a.v === "miss";
+      rec("当て", D.types[t].term + "「" + g.text + "」→ " + (a.v === "hit" ? "ある" : a.v === "some" ? "ときどき" : "ない"));
       if (a.v !== "miss" && g.word) S.hitWords.push({ t: t, word: g.word, big: true, cat: g.cat || "" });
       if (a.v === "hit") {
         await hitFx("l");
@@ -1006,6 +1112,7 @@
         return;
       }
       S.phase = "make";
+      rec("負け", "決まらなかった");
       scene.dataset.face = "hazure";
       await say(D.lose, "soft");
       return "lose";
@@ -1019,7 +1126,203 @@
       const TY = D.types[S.type];
       if (TY.shoku) { await speak(D.shokuLead, "soft"); await pause(); await speak(TY.shoku); await pause(); }
     },
-    // 2枚目の札（ふだんの体のこと）
+    // 短い問いを、1つずつ（data.js の toi）。答えるたびに、水晶が澄む
+    toi: async function () {
+      S.phase = "toi";
+      fx(null);
+      if (D.toiMae) { await speak(D.toiMae, "soft"); await pause(); }
+      for (const q of D.toi) {
+        await speak(q.text);
+        const o = await choose(q.options, "two");
+        addW(o.w);
+        if (o.tell) S.answers.push({ sc: { name: q.name, eye: o.eye || q.eye }, o: o });
+        S.asked++;
+        setClear(S.asked / TU.suishoToi);
+        pulse();
+        SND.answer(S.asked);
+        rec("問い", q.name + ": " + o.label);
+        await sleep(160);
+      }
+    },
+    // カードを、1枚ずつめくる（2026-11-28）。点の高い順。カードには、絵・呼び名・全体像の3行。体質の名前は見せない
+    card: async function () {
+      const C = D.card, r = ranked(), mai = Math.min(TU.cardMaisuu || 4, r.length);
+      S.phase = "card";
+      fx(null);
+      await say(C.mae, "soft");
+      for (let k = 0; k < mai; k++) {
+        const t = r[k], TY = D.types[t];
+        $("hyTitle").textContent = C.title;
+        const grid = $("hyGrid");
+        grid.innerHTML = "";
+        grid.classList.add("hitori");
+        const im = document.createElement("img"); im.src = TY.cardImg; im.alt = "";
+        const na = document.createElement("h3"); na.textContent = TY.na.replace(/｜/g, "");
+        const ul = document.createElement("ul");
+        (TY.card || []).forEach(function (x) { const li = document.createElement("li"); li.textContent = x; ul.append(li); });
+        grid.append(im, na, ul);
+        $("hyou").hidden = false;
+        scene.classList.add("hyou-on");
+        SND.pop();
+        await speak(C.ask);
+        const c = await choose([{ label: C.ans.hit, v: "hit", cls: "yes" }, { label: C.ans.some, v: "some" }, { label: C.ans.miss, v: "miss" }], "three");
+        hideHyou();
+        grid.classList.remove("hitori");
+        pulse();
+        SND.answer(S.asked);
+        rec("カード", (k + 1) + "枚め " + TY.term + " → " + c.label);
+        if (c.v !== "miss") {
+          S.scores[t] += 10; // えらんだ体質で、当てにいく
+          S.cardNanmaime = k + 1;
+          await speak(C.after, "soft");
+          await pause();
+          return;
+        }
+        S.scores[t] -= 5;
+        if (k < mai - 1) { scene.dataset.face = "hazure"; await speak(C.again[Math.min(k, C.again.length - 1)], "soft"); await pause(); scene.dataset.face = ""; }
+      }
+      S.phase = "make";
+      scene.dataset.face = "hazure";
+      await say(D.lose, "soft");
+      return "lose";
+    },
+    // まぜた絵の一覧（2026-11-28）。点の高い3つの体質の絵を、3つずつまぜて見せる。押した絵がいちばん多い体質に、裏で決まる
+    mazeru: async function () {
+      const M = D.mazeru, kazuToru = TU.mazeruKazu || 3, r = ranked();
+      S.phase = "mazeru";
+      S.ichiran = true;
+      fx(null);
+      await say(M.mae, "soft");
+      let saisho = null;
+      for (let k = 0; k < 2; k++) {
+        const kumi = r.slice(k * 3, k * 3 + 3);
+        if (!kumi.length) break;
+        if (k > 0) { await say(M.again, "soft"); }
+        const masu = shuffled(kumi.reduce(function (list, t) {
+          return list.concat((D.types[t].ichiran || []).slice(0, kazuToru).map(function (x, i) { return { t: t, key: t + ":" + i, label: x.label, img: x.img }; }));
+        }, []));
+        $("hyTitle").textContent = M.title;
+        const grid = $("hyGrid");
+        grid.innerHTML = "";
+        grid.classList.add("erabu", "kyuu");
+        const cells = masu.map(function (m) {
+          const cell = document.createElement("figure");
+          cell.className = "hy-cell";
+          cell.setAttribute("role", "button");
+          cell.setAttribute("aria-pressed", "false");
+          cell.tabIndex = 0;
+          const pic = document.createElement("div");
+          pic.className = "hy-pic";
+          const im = document.createElement("img"); im.src = m.img; im.alt = ""; pic.append(im);
+          const cap = document.createElement("figcaption"); cap.textContent = m.label.replace(/｜/g, "\u200b");
+          cell.append(pic, cap);
+          const osu = function (e) {
+            e.stopPropagation();
+            if (grid.classList.contains("kimatta")) return;
+            const on = cell.classList.toggle("maru");
+            cell.setAttribute("aria-pressed", on ? "true" : "false");
+            if (on) { SND.maru(); pulse(); }
+          };
+          cell.addEventListener("click", osu);
+          cell.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); osu(e); } });
+          grid.append(cell);
+          return cell;
+        });
+        $("hyou").hidden = false;
+        scene.classList.add("hyou-on");
+        SND.pop();
+        await speak(M.ask);
+        // 戻るボタンで早送りするとき: 覚えた丸をつけなおす（並びは毎回まざるので、場所ではなく、絵の印で覚える）
+        if (REPLAY.length && REPLAY[0].k === "i") { const e = REPLAY.shift(); LOG.push(e); masu.forEach(function (m, i) { if (e.on.indexOf(m.key) !== -1) { cells[i].classList.add("maru"); cells[i].setAttribute("aria-pressed", "true"); } }); }
+        await choose([{ label: M.ok, cls: "yes" }]);
+        const on = masu.filter(function (m, i) { return cells[i].classList.contains("maru"); });
+        { const last = LOG[LOG.length - 1], mae = LOG[LOG.length - 2], keys = on.map(function (m) { return m.key; });
+          if (last && last.k === "c" && !(mae && mae.k === "i")) LOG.splice(LOG.length - 1, 0, { k: "i", on: keys });
+          else if (mae && mae.k === "i") mae.on = keys; }
+        const kazu = {};
+        on.forEach(function (m) { kazu[m.t] = (kazu[m.t] || 0) + 1; });
+        // いちばん多い体質。同じ数なら、問いと舌の点が高いほう（kumi は、点の高い順）
+        const t = kumi.slice().sort(function (x, y) { return (kazu[y] || 0) - (kazu[x] || 0) || kumi.indexOf(x) - kumi.indexOf(y); })[0];
+        const n = kazu[t] || 0;
+        rec("まぜた一覧", (k + 1) + "回め " + kumi.map(function (x) { return D.types[x].term + " " + (kazu[x] || 0); }).join(" / ") + "（押した絵: " + (on.map(function (m) { return m.label.replace(/｜/g, ""); }).join("、") || "なし") + "）");
+        hideHyou();
+        grid.classList.remove("erabu", "kyuu");
+        // 2026-11-30: 絵の一覧は、「的中」に数えない。明かしもしない。裏で、体質を決める材料にだけ使う（ユーザー: 的中はおかしい。裏側で使えばいい。ありがとうと伝えて）
+        // 決まり。やりなおしは、させない（2026-11-30。ユーザー: 1つずつ押したのに「読みちがえました」になるのは違う。押したところをふまえて、言い当てへ行きたい）。
+        // 押した絵がいちばん多い体質。同じ数なら、問いと舌の点が高いほう。何も押さなければ、問いと舌の点がいちばん高い体質
+        const kimari = t, kazuKimari = n;
+        S.scores[kimari] += 20 + kazuKimari; // このあとの言い当ては、この体質で言う
+        fx(null);
+        if (M.arigatou) { await speak(M.arigatou, "soft"); await pause(); }
+        return;
+      }
+    },
+    // 絵の一覧「こういうのは、ありませんか」。体質の名前を言う前に、聞いていないことを、絵で6つ、いちどに見せる。あるものを押すと、朱の丸
+    ichiran: async function () {
+      const I = D.ichiran, t = top(), rows = D.types[t].ichiran || [];
+      S.phase = "ichiran";
+      S.ichiran = true;
+      fx(null);
+      await say(I.mae, "soft");
+      $("hyTitle").textContent = I.title;
+      const grid = $("hyGrid");
+      grid.innerHTML = "";
+      grid.classList.add("erabu");
+      const cells = rows.map(function (r) {
+        const cell = document.createElement("figure");
+        cell.className = "hy-cell";
+        cell.setAttribute("role", "button");
+        cell.setAttribute("aria-pressed", "false");
+        cell.tabIndex = 0;
+        const pic = document.createElement("div");
+        pic.className = "hy-pic";
+        const im = document.createElement("img"); im.src = r.img; im.alt = ""; pic.append(im);
+        const cap = document.createElement("figcaption"); cap.textContent = r.label.replace(/｜/g, "​");
+        cell.append(pic, cap);
+        const osu = function (e) {
+          e.stopPropagation();
+          const on = cell.classList.toggle("maru");
+          cell.setAttribute("aria-pressed", on ? "true" : "false");
+          if (on) { SND.maru(); pulse(); }
+        };
+        cell.addEventListener("click", osu);
+        cell.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); osu(e); } });
+        grid.append(cell);
+        return cell;
+      });
+      $("hyou").hidden = false;
+      scene.classList.add("hyou-on");
+      SND.pop();
+      await speak(I.ask);
+      if (REPLAY.length && REPLAY[0].k === "i") { const e = REPLAY.shift(); LOG.push(e); e.on.forEach(function (i) { if (cells[i]) { cells[i].classList.add("maru"); cells[i].setAttribute("aria-pressed", "true"); } }); }
+      await choose([{ label: I.ok, cls: "yes" }]);
+      { // 「これで、ぜんぶ」の前に、押した丸を覚えておく（戻ったとき、丸がついたままになる）
+        const on = cells.map(function (c, i) { return c.classList.contains("maru") ? i : -1; }).filter(function (i) { return i >= 0; });
+        const last = LOG[LOG.length - 1], mae = LOG[LOG.length - 2];
+        if (last && last.k === "c" && !(mae && mae.k === "i")) LOG.splice(LOG.length - 1, 0, { k: "i", on: on });
+        else if (mae && mae.k === "i") mae.on = on;
+      }
+      let n = 0;
+      cells.forEach(function (cell, i) {
+        const on = cell.classList.contains("maru"), text = rows[i].label.replace(/｜/g, "");
+        if (on) { n++; S.hitWords.push({ t: t, word: text, text: text, big: false, cat: "" }); }
+        mark(on ? "hit" : "miss", true);
+      });
+      S.scores[t] += n * TU.ten.atari + (rows.length - n) * TU.ten.hazure * 0.3;
+      rec("一覧", D.types[t].term + " " + n + " / " + rows.length + "（" + cells.map(function (c, i) { return (c.classList.contains("maru") ? "〇" : "×") + rows[i].label.replace(/｜/g, ""); }).join("、") + "）");
+      hideHyou();
+      grid.classList.remove("erabu");
+      if (n < (TU.ichiranMake || 2)) {
+        S.phase = "make";
+        scene.dataset.face = "hazure";
+        await say(D.lose, "soft");
+        return "lose";
+      }
+      await hitFx(n >= 4 ? "l" : "m");
+      await say(n >= 4 ? I.ooi : I.sukoshi, "soft");
+      fx(null);
+    },
+    // 2枚目の札（ふだんの体のこと）。2026-11-27 から、流れでは使っていない
     fuda2: async function () {
       const P = D.profile2;
       if (P.mae) { await speak(P.mae, "soft"); await beat(900); }
@@ -1028,13 +1331,21 @@
     bamen: async function (st) { await questions(st, nextScene); },
     shibori: async function (st) { await questions(st, pickQuestion); },
     ate: async function (st) {
-      for (let i = 0; i < (st.n || 1); i++) await guessOne(st.size || "m", !!st.lead && i === 0);
+      if (st.mae) { fx(null); await speak(st.mae, "soft"); await pause(); }
+      // ここだけの話の数は、体質ごとに変えられる（types の kokoKazu）
+      const n = st.koko ? (D.types[top()].kokoKazu || st.n || 1) : (st.n || 1);
+      let uketa = false;
+      for (let i = 0; i < n; i++) {
+        const r = await guessOne(st.size || "m", !!st.lead && i === 0, !!st.koko);
+        if (st.uke && r === "hit" && !uketa) { uketa = true; await speak(st.uke, "soft"); await pause(); } // 当てて終わりにしない。受けてから、次へ（受けるのは、はじめの1回だけ）
+      }
     },
     // ここまでの体の当てが少なすぎたら、負けを認めて終わる
     shoubu: async function () {
       const got = S.bodyMarks.filter(function (m) { return m === "hit"; }).length + 0.5 * S.bodyMarks.filter(function (m) { return m === "some"; }).length;
       if (S.bodyMarks.length && got < TU.makeMiman) {
         S.phase = "make";
+      rec("負け", "決まらなかった");
         scene.dataset.face = "hazure"; NAT("face", "miss");
         await say(D.lose, "soft");
         return "lose";
@@ -1045,6 +1356,7 @@
     // 体質を明かす。中医学のことばと表（shou）が書いてある体質は、それで。まだの体質は、いままでどおり、鍋と、出やすいこと
     shou: async function () {
       S.type = top();
+      rec("決まり", D.types[S.type].term);
       if (D.types[S.type].shou) return await showShou();
       await showNabe();
       await STEP.deyasui();
@@ -1091,6 +1403,7 @@
     S.rate = S.marks.length ? Math.round((hit + 0.5 * some) / S.marks.length * 100) : 0;
     S.lost = lost;
     S.done = true;
+    replayOwari();
     S.phase = "kekka";
     S.times.end = performance.now();
     renderDots($("resDots"), S.marks, S.marks.length);
@@ -1110,6 +1423,12 @@
         S.nayamiTries ? "悩みは、言い当てられなかった" : "";
       $("actText").textContent = S.act;
     }
+    // 今夜、なつめが言ったこと（外れも、そのまま出す）
+    const il = $("ittaList");
+    il.innerHTML = "";
+    (S.itta || []).forEach(function (x) { const li = document.createElement("li"); li.className = x.ok; li.textContent = x.text; il.append(li); });
+    $("ittaLabel").textContent = D.ittaLabel || "";
+    $("ittaCard").hidden = lost || !(S.itta || []).length;
     $("revealText").textContent = lost
       ? "ひとつの型におさまらない体もあります。当たらなかったことも、手がかりのひとつです。"
       : D.taneClose;
@@ -1142,6 +1461,30 @@
     run(false);
   });
 
+  // 戻る: さいごにえらんだ1つを外して、開きなおす。そこまでは、早送りでやりなおす
+  $("modoru").addEventListener("click", function (e) {
+    e.stopPropagation();
+    if (!LOG.length) return;
+    let n = LOG.length - 1;
+    if (LOG[n].k === "i") n--; // 絵の一覧を出している所（丸はまだ決めていない）からは、その前のえらび（カード）までもどる
+    const nokosu = LOG.slice(0, n);
+    try { sessionStorage.setItem(MODORU_KEY, JSON.stringify({ log: nokosu, oto: SND.on })); } catch (err) { return; }
+    location.reload();
+  });
+  (function () {
+    let m = null;
+    try { m = JSON.parse(sessionStorage.getItem(MODORU_KEY) || "null"); sessionStorage.removeItem(MODORU_KEY); } catch (err) { m = null; }
+    if (!m || !Array.isArray(m.log)) return;
+    REPLAY = m.log;
+    REPLAYING = true;
+    MODOTTA = true;
+    if (REPLAY.length) FAST = true;
+    $("cover").hidden = true;
+    loadKao();
+    document.addEventListener("pointerdown", function () { SND.init(); }, { once: true }); // 音は、次にさわったときから
+    setTimeout(function () { run(false); }, 0); // ページの用意（下の S.done = true まで）が終わってから、はじめる
+  })();
+
   $("againBtn").addEventListener("click", function () {
     $("result").hidden = true;
     run(true); // 2回めからは、あいさつを飛ばす
@@ -1169,5 +1512,6 @@
   S.done = true; // はじまりの画面では、まだ何も進めていない
   // 確かめる用（答えは、この画面の中だけにある。保存しない、どこにも送らない）
   window.URANAI_STATE = function () { return S; };
+  window.URANAI_MODORU = function () { return { log: LOG, replay: REPLAY.length, fast: FAST }; }; // 確かめる用（戻るボタン）
   window.URANAI_UI = function () { return { typing: T.typing, waiting: !!T.waitTap, fast: FAST, calm: CALM }; };
 })();

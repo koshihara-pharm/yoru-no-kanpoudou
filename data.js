@@ -3,7 +3,7 @@
 // 流れ: 場をつくる → はじめの札 → 悩みをひとつ心に決めてもらう → 場面2つ → 小さく当てる → 舌を見る（色・形・苔）→ 小さく当てる →
 //       場面2つ → 絞りこみの問い1つ → 体のしるしを2つ当てる → 心に決めた悩みを当てる（3回まで。外れたら問いを足す）→
 //       鍋 → 場面の種明かし → 暮らしの一手 → 送り出す
-// 体質の記号: inkyo 水が減った鍋 / youkyo 火が小さい鍋 / kitai ふたが閉まった鍋 / shitsu 水が多すぎる鍋 / oketsu かきまぜていない鍋
+// 体質の記号（2026-11-27 から7つ。docs/26）: kikyo 気虚 / kekkyo 血虚 / inkyo 陰虚 / kitai 気滞 / shitsu 痰湿 / netsu 湿熱 / oketsu 血瘀。陽虚（youkyo）は外した
 // 体のしるしは、講座のメモ（docs/kouza、docs/03）から拾ったものと、Claude の下書きがまざっている（docs/15）。
 // src: "draft"（echoSrc も同じ）が下書き。薬剤師（ユーザー）の確認待ち。
 // 決まり: 誰にでも当たる言い方はしない。病気の名前や、先のことは言わない。受診がいる症状は材料にしない。責めない。
@@ -21,9 +21,15 @@ window.URANAI = {
     atariMs: 1500,       // 当たったあとのひとことを、見せておく時間（押せば進む）
     hazureMs: 1500,      // 外れてから、次へ進むまでの時間（押せば進む）
     tome: { s: 110, m: 170, l: 480 }, // 当たった瞬間に画面を止める長さ（s 小さな当て / m 体のしるし / l 悩み）
-    suishoToi: 6,        // 水晶が澄みきるまでの、問いの数（flow の bamen と shibori の n の合計 + 舌で見る数（shita.rows の数）に合わせる）
+    suishoToi: 9,        // 水晶が澄みきるまでの、問いの数（flow の bamen と shibori の n の合計 + 舌で見る数（shita.rows の数）に合わせる）
     nayamiKai: 3,        // 悩みを当てにいく回数
+    mazeruKazu: 3,       // まぜた絵の一覧で、1つの体質から取る絵の数
+suishoJi: false,     // 名前を明かすとき、水晶の中に体質の名前の字を出すか。2026-11-29 から、出さない
+    cardAto: true,       // 名前を明かすときに、全体像のカードを1枚見せるか
+    cardMaisuu: 4,       // カードを、何枚までめくるか。全部「ちがう」なら、負けを認める
+    ichiranMake: 2,      // 絵の一覧で、押した数がこれより少ないと、負けを認めて終わる
     makeMiman: 1,        // 体の当て（当たり1、ときどき0.5）の合計がこれより少ないと、負けを認めて終わる
+    hyou: false,         // 名前を明かしたあと、2枚の表（体の特徴・起きやすい不調）を見せるか。2026-11-27 から、見せない（言い当てたことの札1枚にした）
     taneKazu: 2,         // 種明かしで取りあげる場面の数
     ten: { atari: 2, tokidoki: 1, hazure: -1.5, nayamiAtari: 2, nayamiHazure: -1 } // 当ての答えで、体質の点をどれだけ動かすか
   },
@@ -44,12 +50,22 @@ window.URANAI = {
   //   meguri 舌いがいのしるしを当てる（2つ続けて当たれば決まり。外れたら、問いを1つ足して、もう一度）→
   //   nabe 鍋 → deyasui 出やすいこと → youjou ふせぎ方（暮らし）→ shoku 食べもの → tane 種明かし → okuri
   // 2026-11-23（その4）: 終わりの説明を、鍋のたとえから、中医学のことばと表に変えはじめた（docs/20）。
+  // 2026-11-27（その5）: 流れを作りかえた（docs/26。計画は docs/plan_nagare.html）。
+  //   toi 短い問いを5つ → shita 舌の絵をえらぶ → card 3枚のカードから近い1枚をえらぶ（体質の名前は見せない）→
+  //   ate 聞いていないことを4つ言い当てる → shoubu 当てが半分より少なければ負け → shou 体質の名前を明かす（言い当てたことの札）→
+  //   youjou → shoku → tane → okuri。体質は7つ（気虚・血虚・陰虚・気滞・痰湿・湿熱・血瘀）。陽虚は外した（冷えの強い人は気虚で受ける）
   //   shou: 体質の名前を中医学のことばで言う → 「体の特徴」の表 → 「起きやすい不調」の表（なつめが説明する）。
   //         types に shou を書いた体質だけ。まだ書いていない体質は、いままでどおり、鍋（nabe）と出やすいこと（deyasui）を言う
   flow: [
-    { do: "fuda2" },
+    { do: "toi" },
     { do: "shita" },
-    { do: "meguri", hajime: 0, tsugi: 1, kai: 4, kagami: false },
+    // 2026-11-28（その9）: カードをえらぶ段（card）と、絵の一覧（ichiran）を、「まぜた絵の一覧」（mazeru）に入れかえた（docs/26。計画は docs/plan_mazeru.html）。
+    //   点の高い3つの体質の絵を、3つずつまぜて見せる。押した絵がいちばん多い体質に、裏で決まる。card と ichiran は、消さずに、しまってある
+    { do: "mazeru" },
+    // 2026-11-28（その7）: 絵の一覧のあとに、「ここだけの話」を2つ（types の guesses。人には言わない、はずかしいこと。docs/26）
+    // 2026-11-30（その12）: 言い当ては、ユーザーが選んだ3つを、1つずつ言う（types の guesses。docs/26 のその12）。「ここだけの話」と分ける段は、やめた
+    { do: "ate", n: 3, size: "m", lead: true, mae: "ここからは、ぼくが言う番です。あなたが、まだ、言っていないことを。" },
+    { do: "shoubu" }, // 言い当て3つのうち、当たり1・ときどき0.5で、合わせて1より少なければ、負けを認める
     { do: "shou" },
     { do: "youjou" },
     { do: "shoku" },
@@ -70,7 +86,7 @@ window.URANAI = {
 
   // はじめに書いてもらう札（年齢、性別、体型）。数字は聞かない。
   // 答えは、当たりやすくするために裏で使うだけで、口には出さない。保存しない、どこにも送らない。
-  // 体型・年代と体質の結びつき（w）は Claude の下書き。月のものは、女性を選んだときだけ聞く。
+  // 体型と体質の結びつき（w）は、講座の「太った人には気虚・痰湿、痩せた人には陰虚が多い」から（血虚は下書き）。年代の点は、2026-11-27 にやめた。月のものは、女性を選んだときだけ聞く。
   profile: {
     title: "体のことを、少しだけ",
     lead: "あてはまるところに、丸を。\n名前も、生まれた日も、いりません。",
@@ -82,7 +98,7 @@ window.URANAI = {
         id: "age", label: "年齢",
         options: [
           { label: "20代まで", v: "20" }, { label: "30代", v: "30" }, { label: "40代", v: "40" },
-          { label: "50代", v: "50" }, { label: "60代", v: "60", w: { youkyo: 0.5 } }, { label: "70代から", v: "70", w: { youkyo: 0.5 } }
+          { label: "50代", v: "50" }, { label: "60代", v: "60" }, { label: "70代から", v: "70" }
         ]
       },
       {
@@ -96,16 +112,103 @@ window.URANAI = {
       {
         id: "karada", label: "体型",
         options: [
-          { label: "ほっそり", v: "hoso", w: { inkyo: 1 }, img: "img/fuda/hito_1.png", icon: "<svg viewBox=\"0 0 44 60\" aria-hidden=\"true\"><circle cx=\"22\" cy=\"10\" r=\"7.5\" fill=\"currentColor\"/><rect x=\"15.5\" y=\"20\" width=\"13\" height=\"36\" rx=\"6.5\" fill=\"currentColor\"/></svg>" },
+          { label: "ほっそり", v: "hoso", w: { inkyo: 0.5, kekkyo: 0.5 }, img: "img/fuda/hito_1.png", icon: "<svg viewBox=\"0 0 44 60\" aria-hidden=\"true\"><circle cx=\"22\" cy=\"10\" r=\"7.5\" fill=\"currentColor\"/><rect x=\"15.5\" y=\"20\" width=\"13\" height=\"36\" rx=\"6.5\" fill=\"currentColor\"/></svg>" },
           { label: "ふつう", v: "futsu", img: "img/fuda/hito_2.png", icon: "<svg viewBox=\"0 0 44 60\" aria-hidden=\"true\"><circle cx=\"22\" cy=\"10\" r=\"7.5\" fill=\"currentColor\"/><rect x=\"12.5\" y=\"20\" width=\"19\" height=\"36\" rx=\"9\" fill=\"currentColor\"/></svg>" },
-          { label: "ふっくら", v: "fukkura", w: { shitsu: 1 }, img: "img/fuda/hito_3.png", icon: "<svg viewBox=\"0 0 44 60\" aria-hidden=\"true\"><circle cx=\"22\" cy=\"10\" r=\"7.5\" fill=\"currentColor\"/><rect x=\"8.5\" y=\"20\" width=\"27\" height=\"36\" rx=\"9\" fill=\"currentColor\"/></svg>" }
+          { label: "ふっくら", v: "fukkura", w: { shitsu: 0.5, kikyo: 0.5 }, img: "img/fuda/hito_3.png", icon: "<svg viewBox=\"0 0 44 60\" aria-hidden=\"true\"><circle cx=\"22\" cy=\"10\" r=\"7.5\" fill=\"currentColor\"/><rect x=\"8.5\" y=\"20\" width=\"27\" height=\"36\" rx=\"9\" fill=\"currentColor\"/></svg>" }
         ]
       }
     ]
   },
 
-  // 2枚目の札: ふだんの体のこと（2026-11-23）。王道の問いを、短い言葉でえらんでもらう。w は Claude の下書き。薬剤師の確認待ち。
-  // 決まり: ここで聞いたことは、あとの当て（types の guesses）では言わない
+  // ---------- 短い問い（5つ）。2026-11-27（docs/26）----------
+  // 短い言葉から、1つだけ選ぶ。答えるたびに、水晶が澄む。w は Claude の下書き。薬剤師の確認待ち。
+  // 決まり: あとの当て（types の guesses）で言うことは、ここでは聞かない
+  // name / eye / tell は、最後の種明かしで「『つかれ方』で、あなたは、〜ね。あれは、〜を見ていました」と言うための言葉
+  toiMae: "次に、5つだけ、聞かせてください。そのあとは、ぼくが言う番です。",
+  toi: [
+    { name: "寒さと暑さ", eye: "体の中の、熱と冷え", text: "まず、寒さと暑さ。どちらに、弱いですか。", options: [
+      { label: "寒がり", w: { kikyo: 1.5, kekkyo: 0.5 }, tell: "寒がりだ、と言いました" },
+      { label: "暑がり", w: { inkyo: 1.5, netsu: 1.5 }, tell: "暑がりだ、と言いました" },
+      { label: "足は冷え、顔はのぼせる", w: { oketsu: 1.5, kitai: 1 }, tell: "足は冷えるのに顔はのぼせる、と言いました", eye: "体の中の、めぐり" },
+      { label: "どちらでもない", w: {} }
+    ] },
+    { name: "つかれ方", eye: "何が足りないか、何がとどこおっているか", text: "つかれ方は、どれに近いですか。", options: [
+      { label: "夕方に、電池が切れる", w: { kikyo: 2.5 }, tell: "夕方に電池が切れる、と言いました" },
+      { label: "体が、重だるい", w: { shitsu: 2, netsu: 1 }, tell: "体が重だるい、と言いました" },
+      { label: "目が疲れて、かすむ", w: { kekkyo: 2.5 }, tell: "目が疲れてかすむ、と言いました" },
+      { label: "気づかれする", w: { kitai: 2 }, tell: "気づかれする、と言いました" },
+      { label: "とくにない", w: {} }
+    ] },
+    { name: "こりや痛み", eye: "痛み方。張るのか、同じ所なのか", text: "こりや、痛みは。", options: [
+      { label: "いつも同じ所", w: { oketsu: 2.5 }, tell: "こりはいつも同じ所だ、と言いました" },
+      { label: "張って、場所が動く", w: { kitai: 2.5 }, tell: "張って場所が動く、と言いました" },
+      { label: "雨の日に重い", w: { shitsu: 2 }, tell: "雨の日に重い、と言いました" },
+      { label: "とくにない", w: {} }
+    ] },
+    { name: "肌や汗", eye: "体の中の、うるおいと水", text: "肌や、汗は。", options: [
+      { label: "乾く", w: { inkyo: 1.5, kekkyo: 1.5 }, tell: "肌が乾く、と言いました" },
+      { label: "べたつく", w: { netsu: 2.5 }, tell: "汗や肌がべたつく、と言いました" },
+      { label: "むくむ", w: { shitsu: 2, kikyo: 0.5 }, tell: "むくむ、と言いました" },
+      { label: "ふつう", w: {} }
+    ] },
+    { name: "眠り", eye: "夜に、体がしずまるか", text: "さいごに、眠りは。", options: [
+      { label: "寝つけない", w: { kitai: 1.5, kekkyo: 0.5 }, tell: "寝つけない、と言いました" },
+      { label: "浅い、夢が多い", w: { kekkyo: 1.5, inkyo: 1.5 }, tell: "眠りが浅くて夢が多い、と言いました" },
+      { label: "寝ても眠い", w: { shitsu: 2, kikyo: 0.5 }, tell: "寝ても眠い、と言いました" },
+      { label: "夜ほど、目がさえる", w: { inkyo: 2 }, tell: "夜ほど目がさえる、と言いました" },
+      { label: "よく眠れる", w: {} }
+    ] }
+  ],
+
+  // ---------- 3枚のカード（2026-11-27。docs/26）----------
+  // 点の高い3つの体質の、絵と呼び名（types の na と cardImg）だけを見せる。体質の名前は、ここでは見せない。
+  // 「どれも、ちがう」なら、次の3枚を1回だけ。それもちがえば、負けを認める。せりふは Claude の下書き
+card: {
+    // 2026-11-28（その7）: 3枚を並べるのをやめて、1枚ずつめくる。点の高い順。カードには、絵・呼び名・全体像の3行（types の na、cardImg、card）
+    mae: ["……見えてきました。", "カードを、1枚ずつ、めくります。"],
+    title: "こういう人では、ありませんか",
+    ask: "この人は、あなたに、近いですか。",
+    ans: { hit: "近い", some: "少し近い", miss: "ちがう" },
+    again: ["……あれ。読みちがえました。次を、めくります。", "……これも、ちがいますか。もう1枚。", "……では、さいごの1枚です。"],
+    after: "……やっぱり。そうだと、思いました。"
+  },
+  // ---------- 絵の一覧「こういうのは、ありませんか」（2026-11-27。docs/26）----------
+  // 体質の名前を言う前に、聞いていないことを、絵で6つ、いちどに見せる（types の ichiran）。あるものを押すと、朱の丸がつく。
+  // 押した数が tune.ichiranMake より少なければ、負けを認める。せりふは Claude の下書き
+  ichiran: {
+    mae: ["では、ここからです。", "あなたが、まだ、ぼくに言っていないことを、絵で出します。"],
+    title: "こういうのは、ありませんか",
+    ask: "あるものを、ぜんぶ、押してください。",
+    ok: "これで、ぜんぶ",
+    ooi: ["……やっぱり。", "聞いていないのに、こんなに。体は、ちゃんと話しています。"],
+    sukoshi: ["……いくつかは、見えていました。"]
+  },
+  // ---------- まぜた絵の一覧（2026-11-28。docs/26 のその9）----------
+  // 体質の名前もカードも見せずに、3つの体質の絵（types の ichiran の上から tune.mazeruKazu 個ずつ）をまぜて並べる。
+  // 押した絵がいちばん多い体質に決める（同じ数なら、問いと舌の点が高いほう）。どれも tune.ichiranMake より少なければ、次の3つで、もう一度だけ。せりふは Claude の下書き
+  mazeru: {
+    mae: ["では、ここからです。", "絵を、出します。あなたが、まだ、ぼくに言っていないことです。"],
+    title: "こういうのは、ありませんか",
+    ask: "あるものを、ぜんぶ、押してください。",
+    ok: "これで、ぜんぶ",
+    again: ["……では、こちらは、どうですか。"],
+    arigatou: "……ありがとう。教えてくれて。", // 押したあとは、礼を言うだけ。的中にも数えない（2026-11-30）
+    zenbu: "あなたが押した絵は、ばらばらに見えて、ぜんぶ、同じ体の話です。",
+    ikutsuka: "あなたが押した絵のうち、この〈N〉つは、ばらばらに見えて、同じ体の話です。",
+    after: ""
+  },
+  // 結果の札に出す「今夜、なつめが言ったこと」（〇 当たり / △ ときどき / × 外れ。外れも、かくさずに出す）
+  ittaLabel: "今夜、なつめが言ったこと",
+  // 名前を明かすときに見せる、全体像のカード（絵・呼び名・3行。えらばせない）
+  cardAto: { line: "……これが、今夜のあなたです。" },
+  // 名前を明かしたあとの札（言い当てたことに、朱の丸）。絵の一覧を使うときは、出さない
+  atariFuda: { lead: "今夜、ぼくが言い当てたことです。", none: "言い当てられたことは、ありませんでした。" },
+
+  // 2枚目の札: ふだんの体のこと。2026-11-27（その5）から、使っていない（上の toi に入れかえた。中身は、しまってある）。問いを作りかえた（docs/24）。体質は7つ（気虚・血虚・陰虚・陽虚・気滞・痰湿・血瘀）。
+  // 作り方: (1) だれにでも当てはまる問い（疲れやすい、いらいら、気分が沈む）は聞かない。「どう疲れるか」「どう痛むか」を聞く
+  //         (2) 1つの行で、いくつもの体質を分ける (3) あとの当て（types の guesses）で言うことは、ここでは聞かない
+  // 出どころ: 講座のメモ（docs/kouza/02 の問診と気血津液弁証）と、体質の質問票の研究（docs/24）。w は Claude の下書き。薬剤師の確認待ち
+  // wIf: はじめの札の答えが合う人にだけ足す点
   profile2: {
     src: "draft",
     mae: "もう1枚。ふだんの体のことを、教えてください。",
@@ -115,47 +218,66 @@ window.URANAI = {
     note: "ここで選んだことは、どこにも送られず、保存もされません。",
     ok: "これで、お願いします",
     rows: [
-      { id: "hie", label: "冷え", options: [
-        { label: "寒がり", v: "samu", w: { youkyo: 2 } },
-        { label: "暑がり", v: "atsu", w: { inkyo: 1.5 } },
-        { label: "冷えのぼせ", v: "nobose", w: { oketsu: 1, kitai: 1 } },
+      // 講: 寒いだけ = 陽虚。午後から夜の熱 = 陰虚。足が冷えて顔が熱い = 40代で月のものがゆらぐ人は陰虚火旺など、若い人は気滞血瘀
+      { id: "hie", label: "寒さ暑さ", options: [
+        { label: "寒がり、｜冷房がにがて", v: "samu", w: { youkyo: 2.5 } },
+        { label: "夕方から、｜体がほてる", v: "yuu", w: { inkyo: 2 } },
+        { label: "足は冷え、｜顔はのぼせる", v: "nobose", w: { oketsu: 1, kitai: 1 },
+          wIf: [{ when: { age: ["40", "50", "60", "70"], tsuki: ["yuragi", "owari"] }, w: { inkyo: 1.5 } }] },
         { label: "ふつう", v: "futsu" }
       ] },
-      { id: "nodo", label: "のど", options: [
-        { label: "よく渇く", v: "kawaku", w: { inkyo: 1.5 } },
-        { label: "渇かない", v: "nai", w: { youkyo: 1, shitsu: 1 } },
-        { label: "飲むと重い", v: "omoi", w: { shitsu: 2 } },
-        { label: "ふつう", v: "futsu" }
+      // 講: 気虚は動くと悪化。痰湿は体が重い。血虚は目のかすみ。「気をつかって疲れる」は下書き
+      { id: "tsukare", label: "つかれ", options: [
+        { label: "動くと、｜ぐったりする", v: "ugoku", w: { kikyo: 2.5, youkyo: 0.5 } },
+        { label: "体が、｜重だるい", v: "omoi", w: { shitsu: 2.5 } },
+        { label: "気をつかって｜疲れる", v: "ki", w: { kitai: 2 } },
+        { label: "目が疲れて、｜かすむ", v: "me", w: { kekkyo: 2, inkyo: 0.5 } },
+        { label: "とくにない", v: "nai" }
       ] },
-      { id: "onaka", label: "お通じ", options: [ // 2026-11-23 に「おなか」から変えた（ゆるい、かたい、は、お通じのこと）
-        { label: "ゆるい", v: "yurui", w: { shitsu: 1.5, youkyo: 1 } },
-        { label: "かたい", v: "katai", w: { inkyo: 1.5 } },
-        { label: "交互にくる", v: "kougo", w: { kitai: 1.5 } },
-        { label: "ふつう", v: "futsu" }
-      ] },
-      { id: "nemuri", label: "眠り", options: [
-        { label: "寝つけない", v: "netsuki", w: { kitai: 1.5 } },
-        { label: "浅い、夢が多い", v: "asai", w: { inkyo: 1.5 } },
-        { label: "寝ても眠い", v: "nemui", w: { shitsu: 1.5 } },
-        { label: "よく眠れる", v: "yoi" }
-      ] },
-      { id: "kori", label: "こり", options: [
-        { label: "いつも同じ所", v: "onaji", w: { oketsu: 2 } },
+      // 講: 張って動く = 気滞、場所が動かない = 瘀血、重だるい = 湿、冷える = 寒。足がつるは、肝血虚のひきつり
+      { id: "kori", label: "こり痛み", options: [
+        { label: "いつも同じ所", v: "onaji", w: { oketsu: 2.5 } },
         { label: "場所が動く", v: "ugoku", w: { kitai: 2 } },
         { label: "雨の日に重い", v: "ame", w: { shitsu: 2 } },
         { label: "冷えると痛む", v: "hie", w: { youkyo: 1.5 } },
+        { label: "足がつる", v: "tsuru", w: { kekkyo: 2 } },
         { label: "とくにない", v: "nai" }
       ] },
+      // 講: 渇くが少ししか飲まない = 陰虚。たくさん飲む = 熱（いまの7つに実熱はないので、点は小さく）。渇かない = 寒。飲むともたれる = 痰飲
+      { id: "nodo", label: "のど", options: [
+        { label: "渇くが、｜少しだけ飲む", v: "sukoshi", w: { inkyo: 2.5 } },
+        { label: "渇いて、｜たくさん飲む", v: "takusan", w: { inkyo: 1 } },
+        { label: "渇かない", v: "nai", w: { youkyo: 1, shitsu: 0.5 } },
+        { label: "飲むと、｜胃が重い", v: "omoi", w: { shitsu: 2 } },
+        { label: "ふつう", v: "futsu" }
+      ] },
+      // 講: 泥状便 = 脾気虚に湿。乾いた兎糞状 = 陰血の不足。「交互にくる」は肝脾不和から（下書き）
+      { id: "onaka", label: "お通じ", options: [
+        { label: "ゆるい", v: "yurui", w: { shitsu: 1, kikyo: 1, youkyo: 1 } },
+        { label: "乾いて、｜ころころ", v: "koro", w: { inkyo: 1.5, kekkyo: 1.5 } },
+        { label: "交互にくる", v: "kougo", w: { kitai: 1.5 } },
+        { label: "ふつう", v: "futsu" }
+      ] },
+      // 講: 寝つきが悪い = 肝気鬱結・肝血不足。多夢は心血虚と心陰虚に共通（熱があるかで分かれる）。体が重く眠い = 痰湿
+      { id: "nemuri", label: "眠り", options: [
+        { label: "寝つけない", v: "netsuki", w: { kitai: 1.5, kekkyo: 0.5 } },
+        { label: "浅い、｜夢が多い", v: "asai", w: { kekkyo: 1.5, inkyo: 1.5 } },
+        { label: "寝ても眠い", v: "nemui", w: { shitsu: 2 } },
+        { label: "よく眠れる", v: "yoi" }
+      ] },
+      // 「いらいら」「気分が沈む」は、だれにでも当てはまりやすいので、やめた。質問票の研究で、気鬱をよく分けたのは「不安・くよくよ」
       { id: "kibun", label: "気分", options: [
-        { label: "いらいら", v: "ira", w: { kitai: 1.5, inkyo: 0.5 } },
-        { label: "ふさぎがち", v: "fusagi", w: { kitai: 1.5 } },
-        { label: "おっくう", v: "okkuu", w: { shitsu: 1, youkyo: 1 } },
+        { label: "くよくよ｜考えこむ", v: "kuyo", w: { kitai: 2 } },
+        { label: "気が張って、｜ゆるまない", v: "hari", w: { kitai: 1.5 } },
+        { label: "何をするにも｜おっくう", v: "okkuu", w: { kikyo: 1, shitsu: 1, youkyo: 0.5 } },
+        { label: "夜、｜気がたかぶる", v: "yoru", w: { inkyo: 1.5 } },
         { label: "おだやか", v: "odayaka" }
       ] },
+      // 講: 遅い + 少ない + 淡い = 血虚。張りより痛み・かたまり = 瘀血。痛みより張り = 気滞。冷えて痛み温めると楽（要確認）
       { id: "tsukiyou", label: "月のもの", onlyIf: { tsuki: "aru" }, options: [
-        { label: "痛みが強い", v: "itami", w: { oketsu: 2 } },
+        { label: "量が少なく、｜色がうすい", v: "sukuna", w: { kekkyo: 2 } },
+        { label: "痛みが強い、｜かたまり", v: "itami", w: { oketsu: 2 } },
         { label: "前に張る", v: "hari", w: { kitai: 2 } },
-        { label: "量が少ない", v: "sukuna", w: { inkyo: 1 } },
         { label: "冷えると痛む", v: "hie", w: { youkyo: 1.5 } },
         { label: "困っていない", v: "nai" }
       ] }
@@ -178,6 +300,7 @@ window.URANAI = {
   // w（舌と体質の結びつき）は、講座のメモ（診断学の舌診の回）から拾って Claude が点にした下書き。薬剤師の確認待ち:
   //   色がうすい = 虚寒・気血両虚・陽虚・水湿 / 赤い = 熱（実熱にも虚熱にも出る）/ 紫 = 瘀血（いまの4つの体質には無いので、仮に「ふた」に入れてある）
   //   ぽってりして歯のあと = 気虚・陽虚・水湿 / やせてひび = 陰の不足 / 白く厚い苔 = 痰湿 / 苔が少ない = 陰の不足
+  // 2026-11-27: 体質を7つにしたので、点を置きなおした。色は、自分で見るとぶれやすいので、点を小さくした（苔、歯のあと、裏の筋は、そのまま）
   // name / eye / tell は、最後の種明かしで「『舌の色』で、あなたは、〜ね。あれは、〜を見ていました」と言うための言葉
   shita: {
     src: "draft",
@@ -197,10 +320,10 @@ window.URANAI = {
         id: "iro", label: "色", name: "舌の色", eye: "体の中の、熱と冷え",
         ask: "{minai}舌の色は、どれに近いですか。",
         options: [
-          { label: "うすい", v: "usui", img: "img/shita/iro_1.jpg", w: { youkyo: 1.5, shitsu: 0.5 }, tell: "色のうすい舌をえらびました" },
+          { label: "うすい", v: "usui", img: "img/shita/iro_1.jpg", w: { kikyo: 1, kekkyo: 1 }, tell: "色のうすい舌をえらびました", eye: "体の中の、気と血" },
           { label: "ピンク", v: "futsu", img: "img/shita/iro_2.jpg", w: {} },
-          { label: "赤い", v: "akai", img: "img/shita/iro_3.jpg", w: { inkyo: 1.5 }, tell: "赤い舌をえらびました" },
-          { label: "暗い紫", v: "murasaki", img: "img/shita/iro_4.jpg", w: { oketsu: 2 }, tell: "暗い紫の舌をえらびました", eye: "体の中の、めぐり" }
+          { label: "赤い", v: "akai", img: "img/shita/iro_3.jpg", w: { inkyo: 1, netsu: 1 }, tell: "赤い舌をえらびました" },
+          { label: "暗い紫", v: "murasaki", img: "img/shita/iro_4.jpg", w: { oketsu: 1.5 }, tell: "暗い紫の舌をえらびました", eye: "体の中の、めぐり" }
         ]
       },
       {
@@ -208,17 +331,19 @@ window.URANAI = {
         ask: "{minai}形は、どうですか。ふちに、歯のあとは。表面に、ひびは。",
         options: [
           { label: "ふつう", v: "futsu", img: "img/shita/katachi_1.jpg", w: {} },
-          { label: "歯のあとがある", v: "pottari", img: "img/shita/katachi_2.jpg", w: { shitsu: 1.5, youkyo: 1 }, tell: "ぽってりして、歯のあとのある舌をえらびました" },
+          { label: "歯のあとがある", v: "pottari", img: "img/shita/katachi_2.jpg", w: { kikyo: 1.5, shitsu: 1 }, tell: "ぽってりして、歯のあとのある舌をえらびました" },
           { label: "やせて、ひび", v: "yase", img: "img/shita/katachi_3.jpg", w: { inkyo: 2 }, tell: "やせて、ひびのある舌をえらびました" }
         ]
       },
       {
         id: "koke", label: "苔", name: "舌の苔", eye: "体の中の、水の多さ",
-        ask: "{minai}舌の上の、白い苔は、どうですか。",
+        ask: "{minai}舌の上の苔は、どうですか。",
         options: [
           { label: "うすく白い", v: "usui", img: "img/shita/koke_1.jpg", w: {} },
-          { label: "厚く、べったり", v: "atsui", img: "img/shita/koke_2.jpg", w: { shitsu: 2.5 }, tell: "苔が厚くてべったりした舌をえらびました" },
-          { label: "ほとんど、ない", v: "nai", img: "img/shita/koke_3.jpg", w: { inkyo: 2.5 }, tell: "苔のほとんどない舌をえらびました" }
+          { label: "白く厚い", v: "atsui", img: "img/shita/koke_2.jpg", w: { shitsu: 2.5 }, tell: "苔が白く厚くてべったりした舌をえらびました" },
+          // 2026-11-27 に足した（湿熱の目じるし。講: 黄膩苔）。絵は Codex（prompt_shita_kiiro.txt）
+          { label: "黄色く厚い", v: "kiiro", img: "img/shita/koke_4.jpg", w: { netsu: 3 }, tell: "苔が黄色くてべったりした舌をえらびました", eye: "体の中の、水と熱" },
+          { label: "ほぼ、ない", v: "nai", img: "img/shita/koke_3.jpg", w: { inkyo: 2.5 }, tell: "苔のほとんどない舌をえらびました" }
         ]
       },
       {
@@ -284,7 +409,7 @@ window.URANAI = {
       text: "いちばん、にがてな季節は。",
       options: [
         { label: "冬。寒さが、こたえる", w: { youkyo: 2 }, tell: "冬がにがてだ、と言いました" },
-        { label: "夏。暑さで、ばてる", w: { inkyo: 1.5 }, tell: "夏がにがてだ、と言いました" },
+        { label: "夏。暑さで、ばてる", w: { kikyo: 1, inkyo: 1 }, tell: "夏がにがてだ、と言いました" },
         { label: "梅雨。じめじめが、つらい", w: { shitsu: 2 }, tell: "梅雨がにがてだ、と言いました" },
         { label: "季節の変わりめ。気持ちが、ゆれる", w: { kitai: 1.5 }, tell: "季節の変わりめがにがてだ、と言いました" },
         { label: "冬。古いこりや痛みが、ぶりかえす", w: { oketsu: 1.5 }, tell: "冬に、古いこりがぶりかえす、と言いました" }
@@ -294,10 +419,10 @@ window.URANAI = {
       src: "draft", chip: "もうひとつ", name: "肌", eye: "体の中のうるおいと、めぐり",
       text: "肌は、どれに近いですか。",
       options: [
-        { label: "乾きやすい", w: { inkyo: 1.5 }, tell: "肌が乾きやすい、と言いました" },
+        { label: "乾きやすい", w: { inkyo: 1.5, kekkyo: 1.5 }, tell: "肌が乾きやすい、と言いました" },
         { label: "くすみやすい", w: { oketsu: 1.5 }, tell: "肌がくすみやすい、と言いました" },
         { label: "べたつきやすい", w: { shitsu: 1.5 }, tell: "肌がべたつきやすい、と言いました" },
-        { label: "白くて、つやがない", w: { youkyo: 1 }, tell: "肌が白くてつやがない、と言いました" },
+        { label: "白くて、つやがない", w: { kekkyo: 1.5, youkyo: 0.5 }, tell: "肌が白くてつやがない、と言いました" },
         { label: "よかったり、荒れたり、波がある", w: { kitai: 1 }, tell: "肌に波がある、と言いました" }
       ]
     },
@@ -306,7 +431,7 @@ window.URANAI = {
       text: "30分、歩きました。そのあとは、どうなりますか。",
       options: [
         { label: "気分が晴れて、すっきりする", w: { kitai: 1.5, oketsu: 1 }, tell: "歩くとすっきりする、と言いました" },
-        { label: "ぐったりして、休みたくなる", w: { youkyo: 1.5 }, tell: "歩くとぐったりする、と言いました" },
+        { label: "ぐったりして、休みたくなる", w: { kikyo: 2, youkyo: 0.5 }, tell: "歩くとぐったりする、と言いました" },
         { label: "体が熱くなって、なかなか冷めない", w: { inkyo: 1.5 }, tell: "歩くと体の熱が冷めない、と言いました" },
         { label: "汗をかくと、体が軽くなる", w: { shitsu: 1.5 }, tell: "汗をかくと体が軽くなる、と言いました" }
       ]
@@ -330,6 +455,19 @@ window.URANAI = {
         { label: "辛いもの", w: { inkyo: 1 }, tell: "辛いものに手がのびる、と言いました" },
         { label: "温かい汁もの", w: { youkyo: 1.5 }, tell: "温かい汁ものに手がのびる、と言いました" },
         { label: "香りの強いもの、すっぱいもの", w: { kitai: 1 }, tell: "香りの強いものに手がのびる、と言いました" }
+      ]
+    },
+    {
+      // 2026-11-27 に足した。下書き
+      src: "draft", chip: "もうひとつ", name: "朝、起きたとき", eye: "眠っているあいだに、体が養われたか",
+      text: "朝、目がさめたとき。いちばん近いのは。",
+      options: [
+        { label: "口やのどが、からからに乾いている", w: { inkyo: 1.5 }, tell: "朝、口やのどが乾いている、と言いました" },
+        { label: "体が重くて、起きあがれない", w: { shitsu: 1.5 }, tell: "朝、体が重い、と言いました" },
+        { label: "手足が、冷えきっている", w: { youkyo: 1.5 }, tell: "朝、手足が冷えている、と言いました" },
+        { label: "夢ばかり見て、寝た気がしない", w: { kekkyo: 1.5 }, tell: "夢ばかり見て寝た気がしない、と言いました" },
+        { label: "あごや肩に、力が入っていた", w: { kitai: 1.5 }, tell: "朝、あごや肩に力が入っている、と言いました" },
+        { label: "すっと、起きられる", w: {}, tell: "朝はすっと起きられる、と言いました" }
       ]
     }
   ],
@@ -563,16 +701,203 @@ window.URANAI = {
   //          cat: 悩みの種類（oshiete.cats の id）/ when: はじめの札がこれに合う人にだけ言う / saki: 合うときは先に言う
   // link:    悩みの種類ごとに、この鍋とどうつながるか。書いていない種類は「今夜の鍋からは読めません」と正直に言う。全部下書き
   types: {
+    // 2026-11-27 に足した（docs/24）。しるしは、講座のメモ（気虚: 自汗・動くと悪化・舌淡。脾気虚: 食後のだるさと眠気・食後の腹の張り・軟便。
+    // 肺気虚: 声が小さい・かぜをひきやすい）と、体質の質問票の研究から。養生と表は Claude の下書き。薬剤師の確認待ち。
+    // 表の絵は、まだない。絵のないますは、ji の1文字を出す（あとで Codex に頼む）
+    kikyo: {
+      name: "気が足りない体",
+      term: "気虚（ききょ）",
+      nabe: { mizu: 0.62, hi: 0.5 },
+      // na: カードの呼び名（「｜」は、行を折る所。体で感じる言葉にする。2026-11-27 に「とどこおる人」などから直した）/ cardImg: カードの絵（Codex。prompt_card_a.txt と _b.txt）/ guesses: 聞いていないことの言い当て（上から順に4つ。問いにも、カードにも出さない）。2026-11-27（docs/26）
+      na: "すぐ、｜電池が切れる人",
+      cardImg: "img/card/kikyo.jpg",
+      card: ["夕方には、電池が切れる", "予定をひとつこなすと、横になりたい", "がんばった次の日に、どっと来る"], // カードにのせる全体像（3行）
+      // ichiran: 絵の一覧（6ます）。聞いていないことだけ。label の「｜」は、行を折ってよい所。絵は、表の絵（img/hyou）と、足した絵（img/ate。prompt_ate_*.txt）
+      ichiran: [
+        { label: "声が｜小さい", img: "img/ate/koe.jpg" },
+        { label: "少し動くと、｜汗をかく", img: "img/ate/ase.jpg" },
+        { label: "食後に｜眠くなる", img: "img/hyou/shitsu_f2.jpg" },
+        { label: "かぜを｜ひきやすい", img: "img/ate/kaze.jpg" },
+        { label: "食後に、｜おなかが張る", img: "img/hyou/kitai_t6.jpg" },
+        { label: "休みの日は、｜横になる", img: "img/ate/yoko.jpg" }
+      ],
+      // guesses: 「ここだけの話」（2026-11-28。人には言わない、はずかしいこと。上から順に2つ。when のあるものは、月のものがある人にだけ言う）。前の4つの文は、ichiran に入れた
+      //   決まり: その体質の人だけが「ある」と言う文にする。だれにでも当てはまる文（体重計がこわい、お風呂がおっくう、など）は入れない（2026-11-28 にユーザーの指摘で直した）
+      guesses: [ // ユーザーが、候補5つの中から選んだ3つ（docs/plan_ate_erabu.html。2026-11-30）
+        { text: "階段をのぼると、人より先に、息が上がることが多い。", src: "kouza", word: "階段の息" },
+        { text: "食が細くて、人より先に、箸を置くことが多い。", src: "kouza", word: "食の細さ" },
+        { text: "つかれると、甘いものが、むしょうにほしくなる。", src: "kouza", word: "甘いもの" }
+      ],
+      nayami: [],
+      link: {},
+      root: ["体を動かす、もとの力が、足りていません。"],
+      reframe: "すぐ疲れるのは、なまけているからでは、ありません。もとの力が、足りていないんです。",
+      picks: [
+        { label: "朝ごはんを、ぬくことが多い", act: "朝に、温かいものを、ひと口でも食べる", src: "kouza" },
+        { label: "つかれていても、運動でがんばる", act: "運動は、息が上がる前にやめる", src: "kouza" },
+        { label: "休みの日も、予定をつめこむ", act: "休みの日に、何もしない時間を1時間つくる", src: "draft" }
+      ],
+      shoku: "お米、いも、かぼちゃ、豆、鶏肉。温かいうちに、よくかんで。冷たいものと生ものは、ひかえめに。", // 下書き
+      fallback: "今夜は、いつもより30分早く布団に入る",
+      close: "気は、食べることと、眠ることで、作られます。今夜は、がんばらずに、休んでください。",
+      shou: {
+        src: "draft",
+        ji: "気虚",
+        hitokoto: "体を動かす力が、足りていない",
+        setsumei: [
+          "あなたの体は、中医学のことばで、「気虚（ききょ）」です。",
+          "「気」は、体を動かす、もとの力。「虚」は、足りないこと。",
+          "つまり、体を動かす力が、足りていない体です。"
+        ],
+        tokuchou: {
+          mae: "気虚の体には、こんな特徴が出ます。",
+          title: "気虚の体の特徴",
+          rows: [
+            { label: "声に｜力がない", ji: "声", ate: { word: ["夕方の声"] } },
+            { label: "少し動くと、｜汗が出る", ji: "汗", ate: { word: ["動くと出る汗"] } },
+            { label: "かぜを｜ひきやすい", ji: "風", ate: { word: ["かぜのひきやすさ"] } },
+            { label: "舌の色が｜うすい", img: "img/shita/iro_1.jpg", ate: { shita: { iro: ["usui"] } } },
+            { label: "舌のふちに、｜歯のあと", img: "img/shita/katachi_2.jpg", ate: { shita: { katachi: ["pottari"] } } },
+            { label: "顔色に｜つやがない", ji: "顔" }
+          ],
+          lines: [
+            "気が足りないと、声を出す力も、弱くなります。夕方には、話すのがおっくうになる。",
+            "汗をとじこめておくのも、気の仕事です。足りないと、少し動いただけで、汗がもれます。",
+            "体を守るのも、気です。だから、かぜをひきやすい。舌は、色がうすく、ふちに歯のあとがつきます。"
+          ]
+        },
+        fuchou: {
+          mae: "次は、気虚の人に、起きやすい不調です。",
+          title: "気虚に起きやすい不調",
+          rows: [
+            { label: "動くと、｜ぐったり", ji: "疲", ate: { fuda: { tsukare: ["ugoku"] } } },
+            { label: "食後に｜眠くなる", img: "img/hyou/shitsu_f2.jpg", ate: { word: ["食後の眠気"] } },
+            { label: "食後に、｜おなかが張る", img: "img/hyou/kitai_t6.jpg", ate: { word: ["食後のおなかの張り"] } },
+            { label: "お通じが｜ゆるい", img: "img/hyou/youkyo_f4.jpg", ate: { fuda: { onaka: ["yurui"] } } },
+            { label: "何をするのも｜おっくう", ji: "力", ate: { fuda: { kibun: ["okkuu"] } } },
+            { label: "夕方ほど、｜つらい", ji: "夕" }
+          ],
+          lines: [
+            "気は、動くと、へります。だから、動いたあとに、どっと疲れる。休むと、もどります。",
+            "食べたものをこなすのにも、気を使います。こなす役目の「脾（ひ）」の気が足りないと、食後に眠くなり、おなかが張り、お通じがゆるくなる。",
+            "どれも、朝より夕方、いそがしい日のあとに、出やすくなります。"
+          ]
+        },
+        reframe: "すぐ疲れるのは、なまけているからでは、ありません。もとの力が、足りていないんです。",
+        close: "気は、食べることと、眠ることで、作られます。今夜は、がんばらずに、休んでください。"
+      }
+    },
+
+    // 2026-11-27 に足した（docs/24）。しるしは、講座のメモ（血虚は色で見る: 顔・まぶた・唇・舌・爪が白っぽい、髪がぱさつく、目のかすみ、不眠。
+    // 肝血虚: 爪が白く割れやすい、ひきつり、月経が少ない）と、体質の質問票の研究から。養生と表は Claude の下書き。薬剤師の確認待ち。
+    // 当てに使わないもの: 動悸、しびれ、立ちくらみ（受診がいることがある）
+    kekkyo: {
+      name: "血が足りない体",
+      term: "血虚（けっきょ）",
+      nabe: { mizu: 0.4, hi: 1, naka: "#8a5a4a" },
+      // na: カードの呼び名 / cardImg: カードの絵（Codex。prompt_card_a.txt と _b.txt）/ guesses: 聞いていないことの言い当て（上から順に4つ。問いにも、カードにも出さない）。2026-11-27（docs/26）
+      na: "つかれが、｜顔に出る人",
+      cardImg: "img/card/kekkyo.jpg",
+      card: ["目が疲れやすく、夕方にはかすむ", "眠りが浅くて、夢をよく見る", "顔色がわるい、と言われる"], // カードにのせる全体像（3行）
+      // ichiran: 絵の一覧（6ます）。聞いていないことだけ。label の「｜」は、行を折ってよい所。絵は、表の絵（img/hyou）と、足した絵（img/ate。prompt_ate_*.txt）
+      ichiran: [
+        { label: "爪が｜割れやすい", img: "img/ate/tsume.jpg" },
+        { label: "髪がぱさつく、｜抜け毛", img: "img/ate/kami.jpg" },
+        { label: "夜中に、｜足がつる", img: "img/ate/tsuru.jpg" },
+        { label: "唇の色が｜うすい", img: "img/ate/kuchibiru.jpg" },
+        { label: "肌が乾いて、｜かゆい", img: "img/hyou/inkyo_t4.jpg" },
+        { label: "顔色が｜白っぽい", img: "img/hyou/youkyo_t1.jpg" }
+      ],
+      // guesses: 「ここだけの話」（2026-11-28。人には言わない、はずかしいこと。上から順に2つ。when のあるものは、月のものがある人にだけ言う）。前の4つの文は、ichiran に入れた
+      //   決まり: その体質の人だけが「ある」と言う文にする。だれにでも当てはまる文（体重計がこわい、お風呂がおっくう、など）は入れない（2026-11-28 にユーザーの指摘で直した）
+      guesses: [ // ユーザーが、候補5つの中から選んだ3つ（docs/plan_ate_erabu.html。2026-11-30）
+        { text: "立ち上がったとき、くらっとすることが多い。", src: "kouza", word: "立ちくらみ" },
+        { text: "鏡を見ると、顔色が白っぽくて、つやがないことが多い。", src: "kouza", word: "顔色" },
+        { text: "爪に、たてのすじが入りやすい。", src: "draft", word: "爪のすじ" }
+      ],
+      nayami: [],
+      link: {},
+      root: ["体のすみずみを養う血が、足りていません。"],
+      reframe: "つかれが顔や髪に出るのは、気のせいでは、ありません。養うものが、足りていないんです。",
+      picks: [
+        { label: "夜おそくまで、スマホや画面を見ている", act: "寝る30分前に、画面を閉じる", src: "draft" },
+        { label: "食事をぬく、量をへらしている", act: "無理なへらし方をやめて、3食を食べる", src: "kouza" },
+        { label: "寝るのは、日付が変わってから", act: "今夜、15分だけ早く灯りを消す", src: "kouza" }
+      ],
+      shoku: "ほうれん草、にんじん、黒ごま、なつめ、卵、赤身の肉や魚。色の濃いものを。", // 下書き
+      fallback: "今夜、15分だけ早く灯りを消す",
+      close: "血は、夜、眠っているあいだに養われます。今夜は、目を休めて、早めに休んでください。",
+      shou: {
+        src: "draft",
+        ji: "血虚",
+        hitokoto: "体を養う血が、足りていない",
+        setsumei: [
+          "あなたの体は、中医学のことばで、「血虚（けっきょ）」です。",
+          "「血」は、体のすみずみを養うもの。「虚」は、足りないこと。",
+          "つまり、体を養う血が、足りていない体です。病院でいう「貧血」とは、べつの考え方です。"
+        ],
+        tokuchou: {
+          mae: "血虚の体には、こんな特徴が出ます。",
+          title: "血虚の体の特徴",
+          rows: [
+            { label: "下まぶたの裏が｜白っぽい", ji: "目", ate: { word: ["下まぶた"] } },
+            { label: "唇の色が｜うすい", ji: "唇", ate: { word: ["うすい唇"] } },
+            { label: "爪が｜割れやすい", ji: "爪", ate: { word: ["割れる爪"] } },
+            { label: "髪が｜ぱさつく", ji: "髪", ate: { word: ["髪"] } },
+            { label: "舌の色が｜うすい", img: "img/shita/iro_1.jpg", ate: { shita: { iro: ["usui"] } } },
+            { label: "肌が｜乾きやすい", img: "img/hyou/inkyo_t4.jpg", ate: { word: ["肌の乾き"] } }
+          ],
+          lines: [
+            "血は、色に出ます。足りないと、赤みがうすくなる。下まぶたの裏、唇、舌が、白っぽくなります。",
+            "血は、髪や爪や肌も、養っています。足りないと、髪がぱさつき、爪が割れ、肌が乾きます。"
+          ]
+        },
+        fuchou: {
+          mae: "次は、血虚の人に、起きやすい不調です。",
+          title: "血虚に起きやすい不調",
+          rows: [
+            { label: "目が疲れて、｜かすむ", ji: "眼", ate: { fuda: { tsukare: ["me"] } } },
+            { label: "足が｜つる", ji: "足", ate: { fuda: { kori: ["tsuru"] } } },
+            { label: "眠りが浅く、｜夢が多い", img: "img/hyou/inkyo_f4.jpg", ate: { fuda: { nemuri: ["asai"] } } },
+            { label: "月のものが｜少ない", ji: "月", when: { tsuki: ["aru"] }, ate: { fuda: { tsukiyou: ["sukuna"] } } },
+            { label: "お通じが、｜ころころ", img: "img/hyou/inkyo_f6.jpg", ate: { fuda: { onaka: ["koro"] } } },
+            { label: "寝つきが｜わるい", ji: "眠", ate: { fuda: { nemuri: ["netsuki"] } } },
+            { label: "集中が｜つづかない", ji: "心" }
+          ],
+          lines: [
+            "目は、血に養われています。足りないと、目が疲れて、かすみます。筋も同じで、足がつりやすくなる。",
+            "血は、心をしずめる役目も、もっています。足りないと、寝つきがわるく、眠りが浅く、夢が多くなります。",
+            "どれも、目を使いすぎた日や、寝不足が続いたあとに、出やすくなります。"
+          ]
+        },
+        reframe: "つかれが顔や髪に出るのは、気のせいでは、ありません。養うものが、足りていないんです。",
+        close: "血は、夜、眠っているあいだに養われます。今夜は、目を休めて、早めに休んでください。"
+      }
+    },
+
     inkyo: {
       name: "水が減った鍋",
       term: "陰虚（いんきょ）",
       nabe: { mizu: 0.2, hi: 1.05, naka: "#6a2c1a", kazari: ["yuge"] },
-      guesses: [
-        { text: "寝るとき、足だけ布団の外に出していますね。", src: "draft", big: true, word: "布団から出す足" },
-        { text: "夕方になると、頬のあたりだけ、ぽっと赤くなる。", src: "kouza", big: true, word: "頬の赤み" },
-        { text: "朝、寝間着の首のあたりが、しっとりしていることがありますね。", src: "kouza", word: "寝間着のしめり" },
-        { text: "手のひらや足のうらが、ほてることがある。", src: "kouza", word: "手足のほてり", cat: "hoteri" },
-        { text: "目が、乾きやすい。夕方には、しょぼしょぼする。", src: "draft", word: "目の乾き" }
+      // na: カードの呼び名 / cardImg: カードの絵（Codex。prompt_card_a.txt と _b.txt）/ guesses: 聞いていないことの言い当て（上から順に4つ。問いにも、カードにも出さない）。2026-11-27（docs/26）
+      na: "夜になると、｜ほてる人",
+      cardImg: "img/card/inkyo.jpg",
+      card: ["夕方から、体が熱っぽい", "のどや肌が、乾きやすい", "夜になるほど、目がさえる"], // カードにのせる全体像（3行）
+      // ichiran: 絵の一覧（6ます）。聞いていないことだけ。label の「｜」は、行を折ってよい所。絵は、表の絵（img/hyou）と、足した絵（img/ate。prompt_ate_*.txt）
+      ichiran: [
+        { label: "手足のうらの｜ほてり", img: "img/hyou/inkyo_f1.jpg" },
+        { label: "夕方、｜頬だけ赤い", img: "img/hyou/inkyo_t2.jpg" },
+        { label: "寝汗", img: "img/hyou/inkyo_f2.jpg" },
+        { label: "食べても｜太りにくい", img: "img/hyou/inkyo_t1.jpg" },
+        { label: "目の乾き", img: "img/hyou/inkyo_f5.jpg" },
+        { label: "お通じが、｜ころころ", img: "img/hyou/inkyo_f6.jpg" }
+      ],
+      // guesses: 「ここだけの話」（2026-11-28。人には言わない、はずかしいこと。上から順に2つ。when のあるものは、月のものがある人にだけ言う）。前の4つの文は、ichiran に入れた
+      //   決まり: その体質の人だけが「ある」と言う文にする。だれにでも当てはまる文（体重計がこわい、お風呂がおっくう、など）は入れない（2026-11-28 にユーザーの指摘で直した）
+      guesses: [ // ユーザーが、候補5つの中から選んだ3つ（docs/plan_ate_erabu.html。2026-11-30）
+        { text: "お通じが、うさぎのふんのように、ころころしていることが多い。", src: "kouza", word: "ころころのお通じ" },
+        { text: "お小水の色が濃くて、量が少ないことが多い。", src: "kouza", word: "濃いお小水" },
+        { text: "寝るとき、足だけ、布団の外に出していることが多い。", src: "kouza", word: "布団から出す足" }
       ],
       nayami: [
         { cat: "hoteri", key: "ほてり", detail: "急に、顔がかっと熱くなって、汗が出る。日に何度も。", short: "ほてり", src: "kouza", when: { tsuki: ["yuragi", "owari"], age: ["40", "50"] }, saki: true },
@@ -618,14 +943,14 @@ window.URANAI = {
           rows: [
             { label: "体つきが｜ほっそり", img: "img/hyou/inkyo_t1.jpg", ate: { fuda: { karada: ["hoso"] } } },
             { label: "夕方、｜頬だけ赤い", img: "img/hyou/inkyo_t2.jpg", ate: { word: ["頬の赤み"] } },
-            { label: "暑がり", img: "img/hyou/inkyo_t3.jpg", ate: { fuda: { hie: ["atsu"] } } },
+            { label: "夕方から、｜体がほてる", img: "img/hyou/inkyo_t3.jpg", ate: { fuda: { hie: ["yuu"] } } },
             { label: "舌が赤い", img: "img/shita/iro_3.jpg", ate: { shita: { iro: ["akai"] } } },
             { label: "舌の苔が｜少ない", img: "img/shita/koke_3.jpg", ate: { shita: { koke: ["nai"] } } },
             { label: "肌や髪が｜乾きやすい", img: "img/hyou/inkyo_t4.jpg" }
           ],
           lines: [
             "うるおいが足りないので、体はほっそりして、肌や髪が乾きやすい。",
-            "冷ます力も足りないので、熱が上にのぼります。暑がりで、夕方に、頬だけが赤くなる。",
+            "冷ます力も足りないので、熱が上にのぼります。夕方から体がほてり、頬だけが赤くなる。",
             "舌は、赤く、苔が少なくなります。うるおいが足りないしるしです。"
           ]
         },
@@ -635,14 +960,14 @@ window.URANAI = {
           rows: [
             { label: "手足のうらの｜ほてり", img: "img/hyou/inkyo_f1.jpg", ate: { word: ["手足のほてり", "布団から出す足"] } },
             { label: "寝汗", img: "img/hyou/inkyo_f2.jpg", ate: { word: ["寝間着のしめり"] } },
-            { label: "のどや口の｜渇き", img: "img/hyou/inkyo_f3.jpg", ate: { fuda: { nodo: ["kawaku"] } } },
+            { label: "のどや口の｜渇き", img: "img/hyou/inkyo_f3.jpg", ate: { fuda: { nodo: ["sukoshi", "takusan"] } } },
             { label: "眠りが浅く、｜夢が多い", img: "img/hyou/inkyo_f4.jpg", ate: { fuda: { nemuri: ["asai"] } } },
             { label: "目の乾き", img: "img/hyou/inkyo_f5.jpg", ate: { word: ["目の乾き"] } },
-            { label: "お通じが｜かたい", img: "img/hyou/inkyo_f6.jpg", ate: { fuda: { onaka: ["katai"] } } }
+            { label: "お通じが、｜ころころ", img: "img/hyou/inkyo_f6.jpg", ate: { fuda: { onaka: ["koro"] } } }
           ],
           lines: [
             "まず、ほてりです。手のひらや、足のうらが熱くなる。寝ているあいだに、汗をかきます。足りないせいで出る熱を、中医学では「虚熱（きょねつ）」といいます。",
-            "うるおいが足りないので、のどや目が乾き、お通じは、かたくなります。",
+            "うるおいが足りないので、のどや目が乾き、お通じは、乾いて、ころころになります。のどは渇くのに、少ししか飲めないのも、陰虚らしさです。",
             "夜は、陰が体を静める時間です。陰が足りないと、眠りが浅く、夢が多くなる。",
             "どれも、夕方から夜に、出やすくなります。"
           ]
@@ -652,108 +977,31 @@ window.URANAI = {
       }
     },
 
-    youkyo: {
-      name: "火が小さい鍋",
-      term: "陽虚（ようきょ）",
-      nabe: { mizu: 0.62, hi: 0.42 },
-      guesses: [
-        { text: "夜中に、お手洗いで目がさめる。", src: "kouza", big: true, word: "夜中のお手洗い" },
-        { text: "夕方には、靴がきつくなる。足がむくむんですね。", src: "kouza", big: true, word: "夕方のむくみ", cat: "omosa" },
-        { text: "夏でも、靴下をはいて寝たいほうですね。", src: "draft", word: "寝るときの靴下" },
-        { text: "お小水は、色がうすくて、量が多い。", src: "kouza", word: "お小水" },
-        { text: "顔色は、白っぽいほうですね。", src: "draft", word: "顔色" }
-      ],
-      nayami: [
-        { cat: "hie", key: "冷え", detail: "手足や、腰から下。いちど冷えると、なかなか温まらない。", short: "冷え", src: "kouza" },
-        { cat: "tsukare", key: "疲れやすさ", detail: "少し動いただけで、ぐったりする。ひと晩寝ても、戻りきらない。", short: "疲れやすさ", src: "draft" },
-        { cat: "tsukare", key: "朝のつらさ", detail: "朝、体が動きださない。布団から出るまでに、時間がかかる。", short: "朝のつらさ", src: "draft" },
-        { cat: "tsuki", key: "月のものの痛み", detail: "冷えると、痛みが強くなる。おなかを温めると、少し楽になる。", short: "月のものの痛み", src: "draft", when: { tsuki: ["aru"] } },
-        { cat: "omosa", key: "腰から下の重だるさ", detail: "腰やひざ、足。冷えた日ほど、重くて、だるい。", short: "腰から下の重だるさ", src: "draft" }
-      ],
-      link: {
-        src: "draft",
-        hie: "冷えは、そのまま、火が小さいしるしです。火から遠い手足や、腰から下が、先に冷えます。",
-        omosa: "火が小さいと、水をあたためて動かせません。動かない水は、下にたまる。それが、むくみや重だるさです。",
-        ichou: "おなかは、鍋の底です。火が小さいと、冷たいものや生ものを、こなしきれないんです。",
-        tsuki: "火が小さいと、おなかの中も冷えます。冷えると痛み、温めると楽になるのは、そのためです。",
-        tsukare: "火が小さいと、湯がわくまでに時間がかかります。動きだしが遅く、少しの無理で、火が消えかける。それが、疲れやすさです。"
-      },
-      root: ["鍋の下の火が、小さくなっています。水はあるのに、あたたまらない。"],
-      reframe: "なまけているのでは、ありません。火が小さいと、動きだすのに時間がかかるんです。",
-      picks: [
-        { label: "冷たい飲みものや、アイスが好き", act: "朝いちばんに、温かいものを一杯", src: "kouza" },
-        { label: "生野菜や果物を、たっぷり食べる", act: "野菜は、火を通したものを一品", src: "kouza" },
-        { label: "足首やおなかが出る服が多い", act: "足首を、一枚おおう", src: "draft" }
-      ],
-      deyasui: "冷え、朝のつらさ、おなかのゆるさ、腰から下のだるさ。寒い日や、冷たいものをとったあとに、出やすくなります。", // 下書き
-      shoku: "しょうが、ねぎ、にら、えび、くるみ。温めるものを。冷たい飲みものと生ものは、ひかえめに。", // 下書き
-      fallback: "今夜は、いつもより少し早く布団に入る",
-      close: "火は、あおぐより、冷やさないこと。小さな火を、消さないでください。",
-      // 中医学のことばでの説明と、2つの表（2026-11-23。docs/20）。これがある体質は、鍋のたとえを言わない。
-      // 中身は、講座のメモ（寒証、腎陽不足、脾腎陽虚、舌診）から拾って Claude が書いた下書き。薬剤師の確認待ち。
-      // ji: 水晶に出す字 / hitokoto: 結果の札に出す、ひとことの説明 / setsumei: 名前の説明 /
-      // tokuchou 体の特徴の表、fuchou 起きやすい不調の表: mae 表を出す前のひとこと / title 表の題 / rows ます（6つ）/ lines 表を見せながら言う説明
-      //   rows の label: ますの言葉（「｜」は、そこで行を折ってよい、という印。画面には出ない）/ img: 絵（Codex が描いたもの。舌は、えらぶときと同じ絵）/ ate: 遊ぶ人が今夜「そうだ」と教えてくれていたら、朱の丸をつける
-      //     ate.fuda 札の答え / ate.shita 舌の答え / ate.word 当たった体のしるし（guesses の word）
-      // reframe: 説明のしめのひとこと / close: 送り出すときのひとこと（鍋のたとえを使わない言い方）
-      shou: {
-        src: "draft",
-        ji: "陽虚",
-        hitokoto: "体を温める力が、足りていない",
-        setsumei: [
-          "あなたの体は、中医学のことばで、「陽虚（ようきょ）」です。",
-          "「陽」は、体を温めて、動かす力。「虚」は、足りないこと。",
-          "つまり、体を温める力が、足りていない体です。"
-        ],
-        tokuchou: {
-          mae: "陽虚の体には、こんな特徴が出ます。",
-          title: "陽虚の体の特徴",
-          rows: [
-            { label: "顔色が｜白っぽい", img: "img/hyou/youkyo_t1.jpg", ate: { word: ["顔色"] } },
-            { label: "手足が｜冷たい", img: "img/hyou/youkyo_t2.jpg" },
-            { label: "寒がりで、厚着", img: "img/hyou/youkyo_t3.jpg", ate: { fuda: { hie: ["samu"] } } },
-            { label: "舌の色が｜うすい", img: "img/shita/iro_1.jpg", ate: { shita: { iro: ["usui"] } } },
-            { label: "舌のふちに、｜歯のあと", img: "img/shita/katachi_2.jpg", ate: { shita: { katachi: ["pottari"] } } },
-            { label: "温かいものを｜好む", img: "img/hyou/youkyo_t4.jpg" }
-          ],
-          lines: [
-            "温める力が足りないので、寒がりで、手足が冷たい。顔色は、白っぽくなります。",
-            "舌は、色がうすく、ぽってりします。ふちに、歯のあとがつく。温められない水が、体に残るからです。"
-          ]
-        },
-        fuchou: {
-          mae: "次は、陽虚の人に、起きやすい不調です。",
-          title: "陽虚に起きやすい不調",
-          rows: [
-            { label: "手足や｜腰の冷え", img: "img/hyou/youkyo_f1.jpg", ate: { fuda: { hie: ["samu"] } } },
-            { label: "夕方の｜足のむくみ", img: "img/hyou/youkyo_f2.jpg", ate: { word: ["夕方のむくみ"] } },
-            { label: "夜中の｜お手洗い", img: "img/hyou/youkyo_f3.jpg", ate: { word: ["夜中のお手洗い"] } },
-            { label: "おなかが｜ゆるい", img: "img/hyou/youkyo_f4.jpg", ate: { fuda: { onaka: ["yurui"] } } },
-            { label: "朝が｜つらい", img: "img/hyou/youkyo_f5.jpg" },
-            { label: "冷えると、｜腰がだるい", img: "img/hyou/youkyo_f6.jpg", ate: { fuda: { kori: ["hie"] } } }
-          ],
-          lines: [
-            "まず、冷えです。手足や、腰から下が冷える。冷えると、腰やひざが、だるくなります。",
-            "水を温めて動かすのも、陽の仕事です。陽が足りないと、水が下にたまる。それが、夕方のむくみと、夜中のお手洗いです。",
-            "おなかも、冷えると、はたらきが落ちます。おなかがゆるくなるのは、そのためです。",
-            "どれも、寒い日や、冷たいものをとったあとに、出やすくなります。"
-          ]
-        },
-        reframe: "朝がつらいのは、なまけているからでは、ありません。温める力が足りないと、動きだすのに、時間がかかるんです。",
-        close: "陽は、足すより、まず、冷やさないこと。体を、冷やさないでください。"
-      }
-    },
+    // 陽虚（火が小さい鍋）は、2026-11-27 に外した（ユーザーの判断。冷えの強い人は、気虚で受ける）。中身の控えは _archive/uranai_mae_2026-11-27/data.js
 
     kitai: {
       name: "ふたが閉まった鍋",
       term: "気滞（きたい）",
       nabe: { mizu: 0.62, hi: 1, kazari: ["futa"] },
-      guesses: [
-        { text: "気がつくと、ため息をついていますね。", src: "kouza", big: true, word: "ため息", cat: "hari" },
-        { text: "のどに、何かつかえている感じがすることがある。", src: "kouza", big: true, word: "のどのつかえ" },
-        { text: "緊張すると、手のひらに汗をかく。", src: "kouza", word: "手のひらの汗" },
-        { text: "ごはんを、早く食べおわるほうですね。", src: "kouza", word: "早い食事" },
-        { text: "げっぷやガスが出ると、すっと楽になる。", src: "kouza", word: "げっぷやガス" }
+      // na: カードの呼び名 / cardImg: カードの絵（Codex。prompt_card_a.txt と _b.txt）/ guesses: 聞いていないことの言い当て（上から順に4つ。問いにも、カードにも出さない）。2026-11-27（docs/26）
+      na: "気が張って、｜ゆるまない人",
+      cardImg: "img/card/kitai.jpg",
+      card: ["気をつかった日は、肩やおなかが張る", "調子に、波がある", "体を動かすと、すっとする"], // カードにのせる全体像（3行）
+      // ichiran: 絵の一覧（6ます）。聞いていないことだけ。label の「｜」は、行を折ってよい所。絵は、表の絵（img/hyou）と、足した絵（img/ate。prompt_ate_*.txt）
+      ichiran: [
+        { label: "ため息が多い", img: "img/hyou/kitai_t1.jpg" },
+        { label: "のどの｜つかえ", img: "img/hyou/kitai_f2.jpg" },
+        { label: "げっぷやガスで｜楽になる", img: "img/hyou/kitai_t5.jpg" },
+        { label: "緊張で、｜手のひらに汗", img: "img/hyou/kitai_t3.jpg" },
+        { label: "食べるのが｜早い", img: "img/hyou/kitai_t4.jpg" },
+        { label: "きつい服が｜にがて", img: "img/ate/fuku.jpg" }
+      ],
+      // guesses: 「ここだけの話」（2026-11-28。人には言わない、はずかしいこと。上から順に2つ。when のあるものは、月のものがある人にだけ言う）。前の4つの文は、ichiran に入れた
+      //   決まり: その体質の人だけが「ある」と言う文にする。だれにでも当てはまる文（体重計がこわい、お風呂がおっくう、など）は入れない（2026-11-28 にユーザーの指摘で直した）
+      guesses: [ // ユーザーが、候補5つの中から選んだ3つ（docs/plan_ate_erabu.html。2026-11-30）
+        { text: "緊張すると、おなかにくる。便秘と下痢を、くり返しやすい。", src: "kouza", word: "緊張とおなか" },
+        { text: "おなかが張って、ガスがたまりやすい。服をゆるめたくなる。", src: "kouza", word: "おなかの張り" },
+        { text: "いやなことがあると、食べられなくなるか、どか食いしやすい。", src: "draft", word: "食べ方のゆれ" }
       ],
       nayami: [
         { cat: "tsuki", key: "月のものの前", detail: "その前になると、胸やおなかが張って、気持ちまで荒れる。", short: "月のものの前の不調", src: "kouza", when: { tsuki: ["aru"] }, saki: true },
@@ -806,7 +1054,7 @@ window.URANAI = {
             { label: "緊張で、｜手のひらに汗", img: "img/hyou/kitai_t3.jpg", ate: { word: ["手のひらの汗"] } },
             { label: "食べるのが｜早い", img: "img/hyou/kitai_t4.jpg", ate: { word: ["早い食事"] } },
             { label: "げっぷやガスが｜多い", img: "img/hyou/kitai_t5.jpg", ate: { word: ["げっぷやガス"] } },
-            { label: "舌は、｜ふつうの色", img: "img/shita/iro_2.jpg", ate: { shita: { iro: ["futsu"] } } }
+            { label: "舌は、｜ふつうの色", img: "img/shita/iro_2.jpg" } // 2026-11-27: 朱の丸は、つけない（講座: 肝気鬱結は、舌では分からない。ふつうの舌は、しるしにならない）
           ],
           lines: [
             "めぐらない気は、出口をさがします。ため息、げっぷ、ガス。出ると楽になるのは、気が通るからです。",
@@ -821,14 +1069,14 @@ window.URANAI = {
             { label: "わき腹や｜おなかが張る", img: "img/hyou/kitai_f1.jpg" },
             { label: "のどの｜つかえ", img: "img/hyou/kitai_f2.jpg", ate: { word: ["のどのつかえ"] } },
             { label: "月のものの｜前に張る", img: "img/hyou/kitai_f6.jpg", when: { tsuki: ["aru"] }, ate: { fuda: { tsukiyou: ["hari"] } } },
-            { label: "いらいら、｜ふさぎ", img: "img/hyou/kitai_f3.jpg", ate: { fuda: { kibun: ["ira", "fusagi"] } } },
+            { label: "くよくよ、｜気が張る", img: "img/hyou/kitai_f3.jpg", ate: { fuda: { kibun: ["kuyo", "hari"] } } },
             { label: "寝つけない", img: "img/hyou/kitai_f4.jpg", ate: { fuda: { nemuri: ["netsuki"] } } },
             { label: "こる所が、｜日によって動く", img: "img/hyou/kitai_f5.jpg", ate: { fuda: { kori: ["ugoku"] } } },
             { label: "お通じが、｜ゆるい・かたい", img: "img/hyou/inkyo_f6.jpg", ate: { fuda: { onaka: ["kougo"] } } }
           ],
           lines: [
             "とどこおった気は、ふくらんで、張ります。わき腹、おなか、のど。張る所や、こる所が、日によって動くのが、気滞らしさです。",
-            "気は、気持ちとも、つながっています。気がめぐらないと、いらいらしたり、ふさいだりする。夜は、考えごとがまわって、寝つけません。",
+            "気は、気持ちとも、つながっています。気がめぐらないと、くよくよ考えこんだり、気が張ったままになる。夜は、考えごとがまわって、寝つけません。",
             "どれも、気をつかった日や、緊張が続いたあとに、出やすくなります。"
           ]
         },
@@ -841,12 +1089,25 @@ window.URANAI = {
       name: "水が多すぎる鍋",
       term: "痰湿（たんしつ）",
       nabe: { mizu: 1, hi: 0.55, kazari: ["afure"] },
-      guesses: [
-        { text: "ごはんのあと、眠くてたまらなくなる。", src: "kouza", big: true, word: "食後の眠気", cat: "nemuri" },
-        { text: "靴下や指輪のあとが、なかなか消えない。", src: "draft", big: true, word: "靴下のあと", cat: "omosa" },
-        { text: "口の中が、ねばつくことがある。", src: "draft", word: "口のねばつき" },
-        { text: "頭に、何かかぶっているように、重たい日がある。", src: "kouza", word: "頭の重さ", cat: "kata" },
-        { text: "朝、顔やまぶたが、はれぼったい。", src: "draft", word: "朝のはれぼったさ" }
+      // na: カードの呼び名 / cardImg: カードの絵（Codex。prompt_card_a.txt と _b.txt）/ guesses: 聞いていないことの言い当て（上から順に4つ。問いにも、カードにも出さない）。2026-11-27（docs/26）
+      na: "体が、｜ずしんと重い人",
+      cardImg: "img/card/shitsu.jpg",
+      card: ["朝から、体が重い", "雨の日は、頭まで重い", "動きだすまでが、長い"], // カードにのせる全体像（3行）
+      // ichiran: 絵の一覧（6ます）。聞いていないことだけ。label の「｜」は、行を折ってよい所。絵は、表の絵（img/hyou）と、足した絵（img/ate。prompt_ate_*.txt）
+      ichiran: [
+        { label: "食べなくても｜太りやすい", img: "img/ate/futoru.jpg" },
+        { label: "お通じが｜ゆるい", img: "img/hyou/youkyo_f4.jpg" },
+        { label: "靴下のあとが｜消えにくい", img: "img/hyou/shitsu_t3.jpg" },
+        { label: "乗りものに｜酔いやすい", img: "img/ate/yoi.jpg" },
+        { label: "朝、まぶたが｜はれぼったい", img: "img/hyou/shitsu_t2.jpg" },
+        { label: "口の中が｜ねばつく", img: "img/hyou/shitsu_t4.jpg" }
+      ],
+      // guesses: 「ここだけの話」（2026-11-28。人には言わない、はずかしいこと。上から順に2つ。when のあるものは、月のものがある人にだけ言う）。前の4つの文は、ichiran に入れた
+      //   決まり: その体質の人だけが「ある」と言う文にする。だれにでも当てはまる文（体重計がこわい、お風呂がおっくう、など）は入れない（2026-11-28 にユーザーの指摘で直した）
+      guesses: [ // ユーザーが、候補5つの中から選んだ3つ（docs/plan_ate_erabu.html。2026-11-30）
+        { text: "おなかの肉が、やわらかくて、ぽっこりしている。", src: "draft", word: "おなかの肉" },
+        { text: "乗りものに、酔いやすい。", src: "draft", word: "乗りもの酔い" },
+        { text: "甘いものと、あぶらっこいものに、目がない。", src: "kouza", word: "甘いものとあぶら" }
       ],
       nayami: [
         { cat: "tsukare", key: "だるさ", detail: "寝ても、取れない。朝から、体が重い。やる気の問題だと、自分を責めている。", short: "だるさ", src: "kouza" },
@@ -905,8 +1166,8 @@ window.URANAI = {
           mae: "次は、痰湿の人に、起きやすい不調です。",
           title: "痰湿に起きやすい不調",
           rows: [
-            { label: "体が｜重だるい", img: "img/hyou/shitsu_f1.jpg", ate: { fuda: { kibun: ["okkuu"] } } },
-            { label: "食後に｜眠くなる", img: "img/hyou/shitsu_f2.jpg", ate: { word: ["食後の眠気"], fuda: { nemuri: ["nemui"] } } },
+            { label: "体が｜重だるい", img: "img/hyou/shitsu_f1.jpg", ate: { fuda: { tsukare: ["omoi"] } } },
+            { label: "寝ても、｜昼間に眠い", img: "img/hyou/shitsu_f6.jpg", ate: { fuda: { nemuri: ["nemui"] } } },
             { label: "頭が重い", img: "img/hyou/shitsu_f3.jpg", ate: { word: ["頭の重さ"] } },
             { label: "雨の日に、｜体が重い", img: "img/hyou/shitsu_f4.jpg", ate: { fuda: { kori: ["ame"] } } },
             { label: "飲むと、｜胃が重い", img: "img/hyou/shitsu_f5.jpg", ate: { fuda: { nodo: ["omoi"] } } },
@@ -914,12 +1175,63 @@ window.URANAI = {
           ],
           lines: [
             "水は、重いものです。たまると、体も、頭も、重だるくなります。",
-            "食べたものをこなして、運ぶのは、「脾（ひ）」の仕事です。水がたまると、脾のはたらきが落ちる。食後に眠くなり、胃が重く、お通じがゆるくなります。",
+            "食べたものをこなして、水を運ぶのは、「脾（ひ）」の仕事です。脾のはたらきが落ちると、水がたまる。寝ても眠く、胃が重く、お通じがゆるくなります。",
             "どれも、雨の前や、湿気の多い日に、強く出ます。甘いものや、こってりしたもののあとにも。"
           ]
         },
         reframe: "やる気がないのでは、ありません。水がたまると、体は、重くなるんです。",
         close: "水は、出すより、ためないこと。冷たいものと、甘いものを、少しだけ、ひかえてください。"
+      }
+    },
+
+    // 2026-11-27 に足した（ユーザーの判断: 陽虚のかわりに湿熱）。しるしは、講座のメモ（脾胃湿熱: 口が苦い・口が粘る・黄膩苔。脂っこい・甘い・味の濃いもの、酒が湿熱を作る）と、
+    // 体質の質問票の研究（顔のてかり、吹き出もの）から。養生と説明は Claude の下書き。薬剤師の確認待ち
+    netsu: {
+      name: "水に熱がこもった体",
+      term: "湿熱（しつねつ）",
+      nabe: { mizu: 0.9, hi: 1.3, naka: "#a8842a", kazari: ["yuge"] },
+      na: "むしむし、｜べたつく人",
+      cardImg: "img/card/netsu.jpg",
+      card: ["暑がりで、汗がべたつく", "体が重く、熱っぽい", "むし暑い日が、とくにつらい"], // カードにのせる全体像（3行）
+      // ichiran: 絵の一覧（6ます）。聞いていないことだけ。label の「｜」は、行を折ってよい所。絵は、表の絵（img/hyou）と、足した絵（img/ate。prompt_ate_*.txt）
+      ichiran: [
+        { label: "顔が｜てかる", img: "img/ate/tekari.jpg" },
+        { label: "吹き出ものが｜出やすい", img: "img/ate/fukidemono.jpg" },
+        { label: "朝、口が｜苦い・ねばる", img: "img/hyou/shitsu_t4.jpg" },
+        { label: "脂っこいもの、｜お酒が好き", img: "img/ate/abura.jpg" },
+        { label: "汗のにおいが｜気になる", img: "img/ate/nioi.jpg" },
+        { label: "お通じが｜べたつく", img: "img/hyou/inkyo_f6.jpg" }
+      ],
+      // guesses: 「ここだけの話」（2026-11-28。人には言わない、はずかしいこと。上から順に2つ。when のあるものは、月のものがある人にだけ言う）。前の4つの文は、ichiran に入れた
+      //   決まり: その体質の人だけが「ある」と言う文にする。だれにでも当てはまる文（体重計がこわい、お風呂がおっくう、など）は入れない（2026-11-28 にユーザーの指摘で直した）
+      guesses: [ // ユーザーが、候補5つの中から選んだ3つ（docs/plan_ate_erabu.html。2026-11-30）
+        { text: "自分の口のにおいが、気になることが多い。", src: "kouza", word: "口のにおい" },
+        { text: "下着の中が、むれやすい。", src: "draft", word: "むれ" },
+        { text: "甘いものと、あぶらっこいものに、目がない。", src: "kouza", word: "甘いものとあぶら" }
+      ],
+      nayami: [],
+      link: {},
+      root: ["体にたまった余分な水に、熱がこもっています。"],
+      reframe: "べたつきや吹き出ものは、手入れが足りないからでは、ありません。体の中に、水と熱が、こもっているんです。",
+      picks: [
+        { label: "お酒を、よく飲む", act: "お酒のない日を、週に2日つくる", src: "kouza" },
+        { label: "脂っこいもの、味の濃いものが好き", act: "揚げものは、1日1回までにする", src: "kouza" },
+        { label: "辛いものが好き", act: "辛いものは、回数をひとつ減らす", src: "kouza" }
+      ],
+      shoku: "トマト、きゅうり、もやし、大根、はと麦。さっぱりしたものを。お酒と、脂っこいもの、辛いものは、ひかえめに。", // 下書き
+      fallback: "今夜は、お酒と揚げものを、やすむ",
+      close: "こもったものは、出せば、軽くなります。今夜は、さっぱりしたものを。",
+      shou: {
+        src: "draft",
+        ji: "湿熱",
+        hitokoto: "余分な水に、熱がこもっている",
+        setsumei: [
+          "あなたの体は、中医学のことばで、「湿熱（しつねつ）」です。",
+          "「湿」は、体にたまった、余分な水。そこに「熱」がこもった状態です。",
+          "つまり、水と熱が、体の中に、こもっている体です。"
+        ],
+        reframe: "べたつきや吹き出ものは、手入れが足りないからでは、ありません。体の中に、水と熱が、こもっているんです。",
+        close: "こもったものは、出せば、軽くなります。今夜は、さっぱりしたものを。"
       }
     },
 
@@ -929,12 +1241,25 @@ window.URANAI = {
       name: "かきまぜていない鍋",
       term: "血瘀（けつお）",
       nabe: { mizu: 0.62, hi: 1, naka: "#4a2238" },
-      guesses: [
-        { text: "顔に、しみができやすいほうですね。", src: "draft", big: true, word: "しみ" },
-        { text: "目の下のくまが、寝ても消えない。", src: "draft", big: true, word: "くま" },
-        { text: "すねやひじが、かさついて、ざらざらしている。", src: "kouza", word: "すねのかさつき" },
-        { text: "唇の色が、少し暗い。", src: "kouza", word: "唇の色" },
-        { text: "手や足の爪の色が、少し暗い。", src: "draft", word: "爪の色" }
+      // na: カードの呼び名 / cardImg: カードの絵（Codex。prompt_card_a.txt と _b.txt）/ guesses: 聞いていないことの言い当て（上から順に4つ。問いにも、カードにも出さない）。2026-11-27（docs/26）
+      na: "同じ所が、｜いつもこる人",
+      cardImg: "img/card/oketsu.jpg",
+      card: ["肩こりは、いつも同じ所", "もんでも、すぐ戻る", "足は冷えるのに、顔はのぼせる"], // カードにのせる全体像（3行）
+      // ichiran: 絵の一覧（6ます）。聞いていないことだけ。label の「｜」は、行を折ってよい所。絵は、表の絵（img/hyou）と、足した絵（img/ate。prompt_ate_*.txt）
+      ichiran: [
+        { label: "目の下に、｜くま", img: "img/hyou/oketsu_t1.jpg" },
+        { label: "唇の色が｜暗い", img: "img/hyou/oketsu_t3.jpg" },
+        { label: "すねやひじが｜かさつく", img: "img/hyou/oketsu_t5.jpg" },
+        { label: "しみが｜できやすい", img: "img/hyou/oketsu_t2.jpg" },
+        { label: "ぶつけると、｜あざが残る", img: "img/ate/aza.jpg" },
+        { label: "顔色が｜くすむ", img: "img/hyou/oketsu_f6.jpg" }
+      ],
+      // guesses: 「ここだけの話」（2026-11-28。人には言わない、はずかしいこと。上から順に2つ。when のあるものは、月のものがある人にだけ言う）。前の4つの文は、ichiran に入れた
+      //   決まり: その体質の人だけが「ある」と言う文にする。だれにでも当てはまる文（体重計がこわい、お風呂がおっくう、など）は入れない（2026-11-28 にユーザーの指摘で直した）
+      guesses: [ // ユーザーが、候補5つの中から選んだ3つ（docs/plan_ate_erabu.html。2026-11-30）
+        { text: "知らないうちに、あざができていることがある。", src: "kouza", word: "あざ" },
+        { text: "しみが、できやすい。", src: "kouza", word: "しみ" },
+        { text: "一日じゅう、座りっぱなしのことが多い。気づくと、同じ姿勢で固まっている。", src: "kouza", word: "座りっぱなし" }
       ],
       nayami: [],
       link: {},
@@ -1006,7 +1331,7 @@ window.URANAI = {
   // 鍋を明かすときの、はじめの一文。〈しるし〉に、当たった体のしるしと悩みの呼び名が入る（当たったものだけ）
   rootLead: "〈しるし〉、ばらばらに見えて、根はひとつです。",
   rootLeadFew: "ばらばらに見える体のしるしも、根はひとつです。",
-  tanehead: "種を、明かします。水晶は、ただのかざりです。ぼくが読んでいたのは、札と、舌。", // 2026-11-26: 「見ていた」→「読んでいた」（舌の前に「ぼくは、見ません」と言うようにしたので）
+  tanehead: "種を、明かします。水晶は、ただのかざりです。ぼくが読んでいたのは、5つの答えと、舌。", // 2026-11-26: 「見ていた」→「読んでいた」（舌の前に「ぼくは、見ません」と言うようにしたので）
   taneTail: "あれは、〈EYE〉を見ていました。",
   taneClose: "体のしるしは、束になって出ます。これは占いではなく、中医学の「証（しょう）」という読み方です。",
   pickPrompt: "ふせぐ方法は、暮らしの中にあります。このうち、心当たりは、どれですか。",

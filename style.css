@@ -246,7 +246,8 @@ button { font-family: inherit; cursor: pointer; }
 .pf-label { display: flex; align-items: center; justify-content: center; writing-mode: vertical-rl; text-orientation: upright; white-space: nowrap; font-family: "Shippori Mincho", serif; font-weight: 800; font-size: 14px; letter-spacing: 0.08em; color: var(--shu-dark); border-right: 1px solid rgba(126,42,27,0.4); padding-right: 6px; min-height: 60px; }
 .pf-chips { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2px; align-items: center; }
 .pf-chip { position: relative; min-height: 46px; padding: 8px 2px; background: none; border: 0; border-radius: 4px; font-family: "Shippori Mincho", serif; font-size: 16.5px; font-weight: 500; line-height: 1.3; color: #2a1c10; -webkit-tap-highlight-color: transparent; transition: color 0.2s; }
-.pf-chip.long { font-size: 14px; letter-spacing: -0.02em; }
+.pf-chip.long { font-size: 14px; letter-spacing: -0.02em; white-space: pre-line; }
+@media (max-width: 345px) { .pf-chip { font-size: 14px; } .pf-chip.long { font-size: 12px; letter-spacing: -0.04em; } } /* 小さいスマホで、丸の中の字が折れないように */
 .pf-chip:focus-visible { outline: 2px solid var(--shu-dark); outline-offset: -2px; }
 .pf-row.picked .pf-chip:not(.on) { color: #8f7b62; }
 .pf-chip.on { font-weight: 800; color: #1a0f08; }
@@ -311,6 +312,8 @@ button { font-family: inherit; cursor: pointer; }
 .hy-cell:nth-child(4) { animation-delay: 0.18s; } .hy-cell:nth-child(5) { animation-delay: 0.24s; } .hy-cell:nth-child(6) { animation-delay: 0.3s; }
 .hy-pic { position: relative; width: min(100%, 15vh); margin: 0 auto; aspect-ratio: 1; }
 .hy-pic img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 4px; border: 1px solid rgba(74,42,24,0.45); background: #efe3c8; }
+.hy-cell.moji .hy-pic { display: grid; place-items: center; border-radius: 4px; border: 1px solid rgba(74,42,24,0.45); background: rgba(239,227,200,0.75); }
+.hy-cell.moji .hy-pic span { font-family: "Shippori Mincho", serif; font-weight: 800; font-size: clamp(24px, 8vw, 34px); color: var(--shu-dark); }
 .hy-cell figcaption { margin-top: 3px; min-height: 2.7em; font-family: "Shippori Mincho", serif; font-weight: 700; font-size: clamp(11.5px, 3.3vw, 13.5px); line-height: 1.35; word-break: keep-all; overflow-wrap: anywhere; text-wrap: balance; }
 /* 朱の丸: 今夜、遊ぶ人が教えてくれたこと */
 .hy-cell.maru .hy-pic::after { content: ""; position: absolute; inset: -7%; background: url("img/fuda/maru.png") center / contain no-repeat; mix-blend-mode: multiply; opacity: 0.9; animation: hy-maru 0.3s 0.7s cubic-bezier(.3,1.5,.5,1) backwards; }
@@ -364,3 +367,70 @@ button { font-family: inherit; cursor: pointer; }
   .stamp.show { opacity: 1; transform: translate(-50%, -50%) rotate(-10deg) scale(1); }
   .stamp.big { font-size: clamp(48px, 14vw, 72px); }
 }
+
+/* 3枚のカード（絵と呼び名。2026-11-27） */
+.answers.card { gap: 8px; }
+.answers.card .btn.with-icon { padding: 6px 5px 9px; font-size: 13.5px; font-weight: 700; line-height: 1.35; background: #efe3c8 url("img/fuda/kami.jpg") center / cover; color: #2a1c10; border: 1.5px solid #4a2a18; border-radius: 4px; box-shadow: 0 6px 16px rgba(0,0,0,0.55); animation: fuda-in 0.5s cubic-bezier(.2,1,.3,1) backwards; }
+.answers.card .btn.with-icon:nth-child(2) { animation-delay: 0.1s; } .answers.card .btn.with-icon:nth-child(3) { animation-delay: 0.2s; }
+.answers.card .btn.with-icon img { aspect-ratio: 1; border-radius: 3px; border: 1px solid rgba(74,42,24,0.45); }
+.answers.card .btn.with-icon span { min-height: 2.7em; display: grid; place-items: center; text-wrap: balance; word-break: keep-all; overflow-wrap: anywhere; }
+/* 言い当てたことの札 */
+.hy-grid.list { display: block; }
+.hy-grid.list ul { margin: 4px 2px 2px; padding: 0; list-style: none; font-family: "Shippori Mincho", serif; font-weight: 700; font-size: clamp(14px, 4vw, 16.5px); line-height: 1.6; }
+.hy-grid.list li { position: relative; padding: 8px 0 8px 2.2em; border-bottom: 1px solid rgba(74,42,24,0.2); animation: row-in 0.35s ease-out backwards; }
+.hy-grid.list li:nth-child(2) { animation-delay: 0.12s; } .hy-grid.list li:nth-child(3) { animation-delay: 0.24s; } .hy-grid.list li:nth-child(4) { animation-delay: 0.36s; }
+.hy-grid.list li::before { content: ""; position: absolute; left: 0; top: 50%; width: 1.7em; height: 1.7em; margin-top: -0.85em; background: url("img/fuda/maru.png") center / contain no-repeat; mix-blend-mode: multiply; }
+.hy-grid.list li.nashi { padding-left: 0; text-align: center; color: #5d4a35; } .hy-grid.list li.nashi::before { display: none; }
+
+/* 絵の一覧「こういうのは、ありませんか」（押すと朱の丸。2026-11-27） */
+.hy-grid.erabu .hy-cell { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.hy-grid.erabu .hy-cell .hy-pic { transition: transform 0.15s; }
+.hy-grid.erabu .hy-cell:active .hy-pic { transform: scale(0.94); }
+.hy-grid.erabu .hy-cell.maru .hy-pic::after { animation-delay: 0s; }
+.hy-grid.erabu .hy-cell:focus-visible { outline: 2px solid var(--shu-dark); outline-offset: 2px; }
+.answers.card .btn.with-icon span { white-space: pre-line; }
+
+/* 1枚ずつめくるカード（絵・呼び名・全体像。2026-11-28） */
+.hy-grid.hitori { display: block; text-align: center; animation: mekuri 0.55s cubic-bezier(.2,.9,.3,1) backwards; transform-origin: 50% 50%; }
+@keyframes mekuri { from { transform: perspective(700px) rotateY(88deg); opacity: 0.2; } }
+.hy-grid.hitori img { display: block; width: min(62%, 30vh); aspect-ratio: 1; object-fit: cover; margin: 0 auto 6px; border-radius: 4px; border: 1px solid rgba(74,42,24,0.45); }
+.hy-grid.hitori h3 { margin: 0 0 4px; font-family: "Shippori Mincho", serif; font-weight: 800; font-size: clamp(16px, 4.8vw, 19px); letter-spacing: 0.06em; color: var(--shu-dark); }
+.hy-grid.hitori ul { margin: 0 6px; padding: 0; list-style: none; text-align: left; font-family: "Shippori Mincho", serif; font-weight: 700; font-size: clamp(13.5px, 3.9vw, 16px); line-height: 1.55; }
+.hy-grid.hitori li { padding: 5px 0 5px 1.1em; border-top: 1px solid rgba(74,42,24,0.2); position: relative; }
+.hy-grid.hitori li::before { content: "・"; position: absolute; left: 0; color: var(--shu-dark); }
+@media (prefers-reduced-motion: reduce) { .hy-grid.hitori { animation: none; } }
+@media (max-height: 640px) { .hy-grid.hitori img { width: min(40%, 21vh); margin-bottom: 3px; } .hy-grid.hitori h3 { font-size: 15px; margin-bottom: 2px; } .hy-grid.hitori ul { font-size: 12.5px; line-height: 1.4; } .hy-grid.hitori li { padding: 3px 0 3px 1.1em; } }
+
+/* 戻るボタン（ひとつ前のえらびなおし。2026-11-28） */
+.modoru { position: absolute; right: 78px; top: 8px; z-index: 6; background: rgba(13,9,6,0.55); color: var(--gold-soft); border: 1px solid rgba(201,162,87,0.5); border-radius: 999px; font-size: 11px; padding: 3px 10px; }
+.modoru:active { background: rgba(110,74,18,0.8); }
+
+/* まぜた絵の一覧（9ます。2026-11-28） */
+.hy-grid.kyuu { gap: 5px 7px; }
+.hy-grid.kyuu .hy-pic { width: min(100%, 12.5vh); }
+.hy-grid.kyuu .hy-cell figcaption { min-height: 2.6em; margin-top: 2px; font-size: clamp(10.5px, 3vw, 12.5px); line-height: 1.3; }
+.hy-grid.kimatta .hy-cell { cursor: default; transition: opacity 0.6s, filter 0.6s; }
+.hy-grid.kimatta .hy-cell.usui { opacity: 0.22; filter: grayscale(0.6); }
+@media (max-height: 640px) { .hy-grid.kyuu .hy-pic { width: min(100%, 10.5vh); } .hy-grid.kyuu .hy-cell figcaption { font-size: 10px; min-height: 2.5em; } }
+@media (max-height: 640px) { .hy-grid.kyuu { gap: 2px 6px; } .hy-grid.kyuu .hy-pic { width: min(100%, 9vh); } .hy-grid.kyuu .hy-cell figcaption { min-height: 2.4em; margin-top: 1px; line-height: 1.2; } .hy-card:has(.kyuu) { padding-top: 9px; padding-bottom: 7px; } .hy-card:has(.kyuu) h2 { font-size: 15px; margin-bottom: 5px; padding-bottom: 3px; } }
+
+/* 戻るボタンを、左上に、大きく（2026-11-28。「わかりにくい」という声で直した）。当てた数の丸は、その下へ */
+.modoru { left: 10px; right: auto; top: 8px; font-size: 13.5px; font-weight: 700; padding: 6px 14px 7px; background: rgba(13,9,6,0.78); border: 1.5px solid var(--gold-soft); color: #fff3d0; letter-spacing: 0.04em; }
+.dots { top: 50px; }
+.modotta { position: absolute; left: 50%; top: 56px; z-index: 7; transform: translateX(-50%); white-space: nowrap; padding: 6px 16px; border-radius: 999px; background: rgba(110,74,18,0.94); color: #fff3d0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; box-shadow: 0 4px 14px rgba(0,0,0,0.5); animation: modotta 1.9s ease-out both; pointer-events: none; }
+@keyframes modotta { 0% { opacity: 0; transform: translate(-50%, -6px); } 12%, 75% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; } }
+
+/* 結果の札: 今夜、なつめが言ったこと（〇 当たり / △ ときどき / × 外れ。2026-11-29） */
+.itta-card { width: 100%; margin-top: 10px; padding: 11px 14px 8px; border: 1px solid rgba(201,162,87,0.45); border-radius: 10px; background: rgba(255,244,220,0.06); text-align: left; }
+.itta-card .label { font-size: 12px; letter-spacing: 0.12em; color: var(--gold-soft); margin-bottom: 4px; }
+.itta-card ul { margin: 0; padding: 0; list-style: none; font-size: 14.5px; line-height: 1.55; }
+.itta-card li { position: relative; padding: 5px 0 5px 1.7em; border-top: 1px solid rgba(201,162,87,0.18); }
+.itta-card li:first-child { border-top: 0; }
+.itta-card li::before { position: absolute; left: 0; font-weight: 800; }
+.itta-card li.hit::before { content: "〇"; color: #ff8a6a; }
+.itta-card li.some::before { content: "△"; color: #e6cf9a; }
+.itta-card li.miss { opacity: 0.6; } .itta-card li.miss::before { content: "×"; color: #b7a88c; }
+
+/* まぜた絵の一覧: 画面が低いときも、9ますが1度に見えるように、少し小さく（2026-11-30） */
+.hy-grid.kyuu .hy-pic { width: min(100%, 11vh); }
+@media (max-height: 640px) { .hy-grid.kyuu .hy-pic { width: min(100%, 9vh); } }
