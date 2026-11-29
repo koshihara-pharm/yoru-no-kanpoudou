@@ -46,6 +46,7 @@
   };
   // 絵ごとの場所（絵のピクセル。470×724）
   //   tama: 水晶のまんなか x, y と、半径 / ko: 腰にさげたもの（巾着・房・小箱）が、「待つ」の絵から、どれだけずれているか
+  //   kao: 顔を小さくする（もとの絵で、頭が、ほかの絵より大きく描かれているとき）。頭のまんなか x, y、首のつけ根の y、小さくする割合
   //   kata: 肩の房2つの、まんなか（左 x, y, 右 x, y） / kataOn: 肩の房をゆらすか（うでにかくれている絵では 0）
   const FACE = {
     matsu:   { tama: [223.7, 276.6, 43], ko: [0, 0],  kata: [160, 268, 297, 266], kataOn: [1, 1], oku: "img/ikita/matsu_okuyuki.png" },
@@ -54,7 +55,7 @@
     hazure:  { tama: [247, 327, 35],     ko: [8, 10], kata: [180, 266, 312, 278], kataOn: [1, 1] },
     tere:    { tama: [228, 287, 38],     ko: [1, 6],  kata: [165, 276, 298, 281], kataOn: [1, 1] },
     naisho:  { tama: [258, 305, 39],     ko: [8, 10], kata: [175, 262, 300, 281], kataOn: [0, 1] },
-    minai:   { tama: [256, 305.5, 39],   ko: [7, 10], kata: [182, 271, 302, 284], kataOn: [1, 1] },
+    minai:   { tama: [256, 305.5, 39],   ko: [7, 10], kata: [182, 271, 302, 284], kataOn: [1, 1], kao: [215, 112, 200, 0.075] },
     miokuri: { tama: [255, 305.5, 39],   ko: [7, 10], kata: [181, 271, 302, 284], kataOn: [1, 1] }
   };
 
@@ -159,7 +160,7 @@
   // なつめ君: 絵はそのまま。場所ごとに、少しずつ、ずらして塗る。ふちに、光とかげを足す
   const FS_HITO = [
     "precision highp float; varying vec2 uv;",
-    "uniform sampler2D img, fuku; uniform vec4 karada; uniform float t, onKami, onKimono, onKoshi, miru, kage, tsuya; uniform vec2 ptr; uniform vec4 yure; uniform vec2 ko, kataOn; uniform float atama; uniform vec4 kata;", NOISE, FLICK,
+    "uniform sampler2D img, fuku; uniform vec4 karada; uniform float t, onKami, onKimono, onKoshi, miru, kage, tsuya; uniform vec2 ptr; uniform vec4 yure; uniform vec2 ko, kataOn; uniform float atama; uniform vec4 kata, kch;", NOISE, FLICK,
     "float ell(vec2 p, vec2 c, vec2 r){ return 1.0 - smoothstep(0.62, 1.0, length((p-c)/r)); }",
     // つけ根 piv を軸に、ang だけ回したときの、ずれ
     "vec2 furi(vec2 p, vec2 piv, float ang){ vec2 d = p - piv; float c = cos(ang), s = sin(ang); return vec2(d.x*c - d.y*s, d.x*s + d.y*c) - d; }",
@@ -192,6 +193,9 @@
     "  o += furi(pl, vec2(3.0,-32.0), (0.050*sin(t*1.7 + 0.5) + ptr.x*0.060)*k) * w4;",
     "  o += furi(pr, vec2(-2.0,-32.0), (0.050*sin(t*1.7 + 2.2) + ptr.x*0.060)*k) * w5;",
     "  dbg.b += (w1+w2+w3+w4+w5) * onKoshi;",
+    // 顔を小さくする: 首のつけ根を動かさずに、頭のまわりだけ、ちぢめる。まわりへは、なだらかに、もどす
+    "  float kw = (1.0 - smoothstep(0.9, 1.35, length((p - kch.xy)/vec2(105.0, 112.0)))) * (1.0 - smoothstep(kch.z - 10.0, kch.z + 40.0, p.y));",
+    "  o -= (p - vec2(kch.x, kch.z)) * kch.w * kw;",
     "  vec2 q = (p - o)/vec2(470.0, 724.0);",
     "  vec4 c = texture2D(img, q);",
     // 光: ふくらみの、かたむきを見て、光のほうを向いた面を明るく、反対を暗くする。光は、指のほうから来る
@@ -395,7 +399,7 @@
             tama.style.left = (F.tama[0] / 470 * 100) + "%"; tama.style.top = (F.tama[1] / 724 * 100) + "%"; tama.style.width = (F.tama[2] / 0.28 / 470 * 100) + "%";
             g2.activeTexture(g2.TEXTURE0); g2.bindTexture(g2.TEXTURE_2D, r.mask);
             g3.activeTexture(g3.TEXTURE1); g3.bindTexture(g3.TEXTURE_2D, r.fuku);
-            g3.uniform2f(u3("ko"), F.ko[0], F.ko[1]); g3.uniform4f(u3("kata"), F.kata[0], F.kata[1], F.kata[2], F.kata[3]); g3.uniform2f(u3("kataOn"), F.kataOn[0], F.kataOn[1]);
+            g3.uniform2f(u3("ko"), F.ko[0], F.ko[1]); g3.uniform4f(u3("kata"), F.kata[0], F.kata[1], F.kata[2], F.kata[3]); g3.uniform2f(u3("kataOn"), F.kataOn[0], F.kataOn[1]); const ka = F.kao || [0, 0, 0, 0]; g3.uniform4f(u3("kch"), ka[0], ka[1], ka[2], ka[3]);
           }
           fit(tama, g2);
           if (HITO) {
