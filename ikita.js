@@ -213,7 +213,7 @@
     "  float ks = mix(0.3, 1.0, smoothstep(180.0, 240.0, q.y*724.0));", // 首から上は、ゆれる色（紫の影、だいだいの光）を、ひかえめにする。顔の肌に色がのると、光がつよくゆれたときに、顔色がおかしく見えるので
     "  float sc = clamp(-dot(g, normalize(vec2(-1.0,-0.25)))*8.0, -1.0, 1.0), sa = clamp(-dot(g, normalize(vec2(1.0,0.1)))*8.0, -1.0, 1.0);",
     "  c.rgb *= mix(vec3(1.0), vec3(0.70,0.62,0.78), clamp(max(-sc,0.0)*(0.30+0.40*f1), 0.0, 1.0)*tsuya*ks);",
-    "  c.rgb *= 1.0 + tsuya*((f1-0.5)*0.16 + 0.10*(0.5-q.x));",
+    "  c.rgb *= 1.0 + tsuya*((f1-0.5)*0.16*ks + 0.10*(0.5-q.x));", // 首から上は、明るさのゆれも、ひかえめに（顔が、ちらちらして見えるので）
     "  c.rgb += (vec3(1.0,0.60,0.28)*max(sc,0.0)*(0.08+0.30*f1)*ks + vec3(1.0,0.70,0.42)*max(sa,0.0)*0.09) * c.a * tsuya;",
     "  float lu = dot(c.rgb, vec3(0.299,0.587,0.114)); c.rgb = max(mix(vec3(lu), c.rgb, 1.16), 0.0);", // 色を、少し濃くする
     "  if (miru > 1.5) c = vec4(vec3(texture2D(fuku, q).r)*c.a, c.a);",
@@ -303,7 +303,7 @@
     "#ikitaHeya { width: 100%; background: none; }",
     "#ikitaHito { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 1; pointer-events: none; }",
     "#ikitaTama { position: absolute; inset: auto; height: auto; aspect-ratio: 1; transform: translate(-50%, -50%); opacity: 1; pointer-events: none; }",
-    ".scene.ikita .chara img, .scene.ikita #avatar { opacity: 0 !important; }",
+    ".scene.ikita-k .chara img, .scene.ikita-k #avatar { opacity: 0 !important; }", // もとの絵は、生きた絵が、出きってから、かくす
     ".scene:not(.ikita) #ikitaHito, .scene:not(.ikita-t) #ikitaTama { visibility: hidden; }",
     // 立体の玉が見えるように、ゲームの「くもり」を、うすくする（暗くなる場面は、いままでどおり）
     ".scene.ikita-t .mist { opacity: calc(0.4 * (1 - var(--clear))); }",
@@ -314,7 +314,7 @@
   const tama = document.createElement("canvas"); tama.id = "ikitaTama"; tama.setAttribute("aria-hidden", "true");
   let dead = false;
   function yameru(e) { // うまく動かないときは、足したものを全部外して、いままでどおりの絵にもどす
-    dead = true; scene.classList.remove("ikita", "ikita-t");
+    dead = true; scene.classList.remove("ikita", "ikita-t", "ikita-k");
     [css, heya, hito, tama].forEach(function (el) { if (el.parentNode) el.parentNode.removeChild(el); });
     if (e) console.warn("ikita:", e);
   }
@@ -332,7 +332,9 @@
   window.addEventListener("pointerup", function () { touching = false; }, { passive: true });
   window.addEventListener("pointercancel", function () { touching = false; }, { passive: true });
 
-  Promise.all([load("img/heya.jpg"), load("img/ikita/heya_okuyuki.png"), load(FACE.matsu.oku)]).then(function (im) {
+  // 確かめる用: ?okure=2000 で、読みこみを 2秒おくらせる（回線がおそいスマホの、はじめての読みこみを、まねる）
+  const OKURE = +Q.get("okure") || 0;
+  Promise.all([load("img/heya.jpg"), load("img/ikita/heya_okuyuki.png"), load(FACE.matsu.oku), new Promise(function (r) { setTimeout(r, OKURE); })]).then(function (im) {
     const g1 = heya.getContext("webgl", { antialias: false, alpha: false }), g2 = tama.getContext("webgl", { premultipliedAlpha: true, alpha: true }), g3 = hito.getContext("webgl", { premultipliedAlpha: true, alpha: true });
     if (!g1 || !g2 || !g3) throw new Error("webgl");
     const u1 = prog(g1, FS_HEYA); mkTex(g1, 0, im[0], false, false); mkTex(g1, 1, im[1], false, false);
@@ -383,6 +385,11 @@
         return true;
       } catch (e) { return false; }
     }
+    // 出はじめ: ぱっと切りかえると、なつめ君と部屋が、急に暗くなって見える。もとの絵の上に、1.4秒かけて、ゆっくり重ねる
+    const DERU = 1400; let deruH = 0, deruN = 0;
+    heya.style.opacity = "0"; hito.style.opacity = "0"; tama.style.opacity = "0";
+    // 時間は、じぶんで計る（はじめの数こまは、用意で重く、こまの時刻が、あてにならないので、3こま目から数える）
+    function deru(el, t0, now) { const d = t0 ? Math.min(1, (now - t0) / DERU) : 0, e = d * d * (3 - 2 * d); el.style.opacity = d < 1 ? e.toFixed(3) : ""; return d >= 1; }
     let now0 = performance.now(), faceNow = "", frames = 0, fpsT = 0, fpsN = 0, fps = 0;
     function tick(now) {
       if (dead) return;
@@ -399,10 +406,12 @@
         fit(heya, g1);
         g1.uniform2f(u1("res"), heya.width, heya.height); g1.uniform1f(u1("t"), move); g1.uniform2f(u1("ptr"), cur[0], cur[1]);
         g1.drawArrays(g1.TRIANGLE_STRIP, 0, 4);
+        const ima = performance.now();
+        if (!deruH && frames > 2) deruH = ima; deru(heya, deruH, ima);
 
         // なつめ君と水晶（いま出ている顔の絵に合わせる）
         const face = scene.dataset.face || "", r = youi(face);
-        if (!r) { scene.classList.remove("ikita", "ikita-t"); faceNow = ""; }
+        if (!r) { scene.classList.remove("ikita", "ikita-t", "ikita-k"); faceNow = ""; }
         else {
           const F = r.F;
           if (face !== faceNow) {
@@ -428,10 +437,11 @@
           g3.uniform1f(u3("t"), move); g3.uniform2f(u3("ptr"), cur[0], cur[1]);
           g3.clearColor(0, 0, 0, 0); g3.clear(g3.COLOR_BUFFER_BIT); g3.drawArrays(g3.TRIANGLE_STRIP, 0, 4);
           scene.classList.add("ikita");
+          if (!deruN && frames > 2) deruN = ima; if (deru(hito, deruN, ima)) scene.classList.add("ikita-k");
           }
           g2.uniform1f(u2("t"), move); g2.uniform2f(u2("ptr"), cur[0], cur[1]);
           g2.clearColor(0, 0, 0, 0); g2.clear(g2.COLOR_BUFFER_BIT); g2.drawArrays(g2.TRIANGLE_STRIP, 0, 4);
-          scene.classList.add("ikita-t");
+          scene.classList.add("ikita-t"); if (!deruN && frames > 2) deruN = ima; deru(tama, deruN, ima);
         }
 
         // 重い端末では、画面の細かさを下げる

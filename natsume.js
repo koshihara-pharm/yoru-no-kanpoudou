@@ -150,6 +150,22 @@ async function start() {
   avatar.setLipSync({ openness: TUNE.kuchi });
   window.NATSUME = avatar;     // 確かめる用
   window.NATSUME_ACT = ACT;
+  // 人形が、ほんとうに絵を描きおえるまで待ってから、絵と入れかえる。
+  // 出はじめは、一瞬、何も描いていないことがあり、そのまま入れかえると、なつめ君が一瞬消える（docs/27）
+  await new Promise(function (res) {
+    const mc = document.createElement("canvas"); mc.width = mc.height = 4; const mx = mc.getContext("2d", { willReadFrequently: true });
+    let ok = 0, n = 0, w = 0;
+    (function miru() {
+      n++;
+      try {
+        if (canvas.width !== w) { w = canvas.width; ok = 0; }
+        mx.clearRect(0, 0, 4, 4); mx.drawImage(canvas, canvas.width * 0.44, canvas.height * 0.56, canvas.width * 0.12, canvas.height * 0.08, 0, 0, 4, 4);
+        const d = mx.getImageData(0, 0, 4, 4).data; let miete = true; for (let i = 3; i < d.length; i += 4) if (d[i] < 200) miete = false;
+        ok = miete ? ok + 1 : 0;
+      } catch (e) { ok = 99; }
+      if (ok >= 8 || n > 240) res(); else requestAnimationFrame(miru);
+    })();
+  });
   scene.classList.add("live");
 }
 
