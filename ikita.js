@@ -9,9 +9,9 @@
 (function () {
   "use strict";
   const Q = new URLSearchParams(location.search);
-  // いまは、ためしの入り口だけ: URL に ?ikita=1 をつけたときだけ動かす（スマホで、うまく出ないことがあったので。2026-11-28）
-  const MODE = Q.get("ikita");
-  if (!MODE || Q.has("noikita")) return;
+  // だれが開いても動かす（2026-11-29 から。その前は、?ikita=1 をつけたときだけだった）。?noikita をつけると、動かさない
+  const MODE = Q.get("ikita") || "1";
+  if (Q.has("noikita")) return;
   const scene = document.getElementById("scene"), chara = document.getElementById("chara"), orb = document.getElementById("orb"), avatar = document.getElementById("avatar");
   const bg = scene && scene.querySelector(".bg");
   if (!scene || !chara || !orb || !bg) return;
