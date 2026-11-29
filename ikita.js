@@ -174,14 +174,13 @@
     "  float wk = ell(p, vec2(221.0,98.0), vec2(108.0,100.0)) * (1.0-kao) * smoothstep(18.0, 75.0, length(p-vec2(222.0,112.0))) * onKami;",
     "  o.x += (sin(t*1.2 + p.y*0.05 + p.x*0.03) + 0.5*sin(t*2.3 + p.x*0.08) - ptr.x*1.3) * yure.x * wk;",
     "  o.y += 0.4*sin(t*1.6 + p.x*0.06) * yure.x * wk; dbg.r += wk;",
-    // そで（左と右。肩を軸に）
+    // そで（左と右。肩を軸に）。ひとりでには、ゆらさない（体ぜんたいが、横にゆれて見えるので。指には、ついてくる）
     "  float wl = ell(p, vec2(104.0,405.0), vec2(72.0,190.0)) * onKimono, wr = ell(p, vec2(372.0,405.0), vec2(72.0,190.0)) * onKimono;",
-    "  o += furi(p, vec2(150.0,225.0), (sin(t*0.7) + ptr.x*0.9) * yure.y) * wl;",
-    "  o += furi(p, vec2(300.0,225.0), (sin(t*0.7 + 0.9) + ptr.x*0.9) * yure.y) * wr;",
-    "  o.x += sin(t*1.1 + p.y*0.035) * 0.9 * (wl+wr) * smoothstep(260.0, 560.0, p.y);",
+    "  o += furi(p, vec2(150.0,225.0), (ptr.x*0.9) * yure.y) * wl;",
+    "  o += furi(p, vec2(300.0,225.0), (ptr.x*0.9) * yure.y) * wr;",
     // すそ
     "  float ws = smoothstep(560.0, 710.0, p.y) * onKimono;",
-    "  o.x += (sin(t*0.8 + p.x*0.022) - ptr.x*0.8) * yure.z * ws; dbg.g += wl + wr + ws;",
+    "  o.x += (-ptr.x*0.8) * yure.z * ws; dbg.g += wl + wr + ws;",
     // さげたもの（巾着 / まんなかの房 / 小さい箪笥 / 肩の房2つ）
     "  float k = yure.w * onKoshi;",
     "  vec2 pk = p - ko, pl = p - kata.xy, pr = p - kata.zw;", // 絵ごとの、ずれ
