@@ -211,10 +211,11 @@
     "  c.rgb *= mix(vec3(1.0), vec3(0.80,0.74,0.76) - 0.16*smoothstep(0.35, 1.0, q.y), kage*on);",
     // つや: 左のろうそくの明かりが、体のふちを、ゆれながら、あたためる。反対がわは、紫がかった影に沈む。右からは、行灯の、うすい明かり
     "  float f1 = flick(t);",
+    "  float ks = mix(0.3, 1.0, smoothstep(180.0, 240.0, q.y*724.0));", // 首から上は、ゆれる色（紫の影、だいだいの光）を、ひかえめにする。顔の肌に色がのると、光がつよくゆれたときに、顔色がおかしく見えるので
     "  float sc = clamp(-dot(g, normalize(vec2(-1.0,-0.25)))*8.0, -1.0, 1.0), sa = clamp(-dot(g, normalize(vec2(1.0,0.1)))*8.0, -1.0, 1.0);",
-    "  c.rgb *= mix(vec3(1.0), vec3(0.70,0.62,0.78), clamp(max(-sc,0.0)*(0.30+0.40*f1), 0.0, 1.0)*tsuya);",
+    "  c.rgb *= mix(vec3(1.0), vec3(0.70,0.62,0.78), clamp(max(-sc,0.0)*(0.30+0.40*f1), 0.0, 1.0)*tsuya*ks);",
     "  c.rgb *= 1.0 + tsuya*((f1-0.5)*0.16 + 0.10*(0.5-q.x));",
-    "  c.rgb += (vec3(1.0,0.60,0.28)*max(sc,0.0)*(0.08+0.30*f1) + vec3(1.0,0.70,0.42)*max(sa,0.0)*0.09) * c.a * tsuya;",
+    "  c.rgb += (vec3(1.0,0.60,0.28)*max(sc,0.0)*(0.08+0.30*f1)*ks + vec3(1.0,0.70,0.42)*max(sa,0.0)*0.09) * c.a * tsuya;",
     "  float lu = dot(c.rgb, vec3(0.299,0.587,0.114)); c.rgb = max(mix(vec3(lu), c.rgb, 1.16), 0.0);", // 色を、少し濃くする
     "  if (miru > 1.5) c = vec4(vec3(texture2D(fuku, q).r)*c.a, c.a);",
     "  c.rgb = mix(c.rgb, c.rgb*0.4 + dbg*c.a*0.8, miru > 0.5 && miru < 1.5 ? 1.0 : 0.0);",
