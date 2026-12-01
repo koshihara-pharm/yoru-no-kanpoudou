@@ -915,6 +915,30 @@
     $("hyGrid").classList.remove("hitori");
   }
   function hideHyou() { $("hyou").hidden = true; scene.classList.remove("hyou-on"); }
+  // 札が、置ける場所より高くなったら、絵を小さくして、おさめる（2026-12-01）。
+  // 札を置ける場所の高さは、スマホの大きさ、ブラウザのバー、下のせりふの行数とボタンの数、字の大きさの設定で変わる。
+  // 入りきらないと、札の中で下が切れて、字が、わく線の外に出て見える。だから、出すたびに測って合わせる。どの札にも、きく
+  function hyouAwase() {
+    const hy = $("hyou"), card = hy.querySelector(".hy-card"), g = $("hyGrid");
+    card.style.removeProperty("--hy-e");
+    if (hy.hidden) return;
+    const pics = [].slice.call(g.querySelectorAll(".hy-pic, .hy-grid.hitori > img"));
+    if (!pics.length) return;
+    const dan = pics.map(function (p) { return p.offsetTop; }).filter(function (v, i, a) { return a.indexOf(v) === i; }).length; // 絵が、何段あるか
+    for (let k = 0; k < 3; k++) { // 絵が小さくなると、字の折れ方が変わることがあるので、少しくり返す
+      const over = card.scrollHeight - hy.clientHeight;
+      if (over <= 0) break;
+      const ima = pics[0].offsetHeight, tsugi = Math.max(34, Math.floor(ima - over / dan - 1));
+      if (tsugi >= ima) break;
+      card.style.setProperty("--hy-e", tsugi + "px");
+    }
+  }
+  (function () {
+    const hy = $("hyou");
+    if (window.MutationObserver) new MutationObserver(hyouAwase).observe(hy, { attributes: true, attributeFilter: ["hidden", "class"], childList: true, characterData: true, subtree: true });
+    if (window.ResizeObserver) new ResizeObserver(hyouAwase).observe(hy); // 下のせりふのわくが高くなって、置ける場所がせまくなったとき
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(hyouAwase); // 字の形があとから届いて、行の高さが変わったとき
+  })();
 
   async function showShou() {
     S.phase = "shou";
@@ -1497,16 +1521,163 @@
     this.textContent = SND.on ? "音 あり" : "音 なし";
   });
 
+  // ---------- だれかに送る（2026-12-01。docs/28） ----------
+  // 送るのは、遊んだ人が自分で押したときだけ。札の絵は、この端末の中で作る。こちらには、何も来ない。
+  // 送り先: X・LINE・Facebook・Threads は、それぞれの公式の「共有のリンク」を開く（文とリンクだけ。絵はつけられない。Facebook はリンクだけ）。
+  //         並べ方としくみは、note の共有メニューにならった（2026-12-01 に Chrome で見た）。
+  //         Instagram は、外から投稿の画面を開くリンクがないので、絵をスマホの共有画面にわたすか、保存してもらう。
+  const OK = { blob: null, url: "", ban: 0, machi: null };
+  function okNamaeOn() { return !S.lost && $("okNamae").checked; }
+  function okUrl() { return /^https?:/.test(location.protocol) ? location.origin + location.pathname : ""; }
+  function okNa() { const TY = D.types[S.type]; return String(TY.na || (TY.shou ? TY.term : TY.name)).replace(/｜/g, ""); }
+  function okTerm() { const TY = D.types[S.type]; return TY.na ? "中医学のことばでは「" + TY.term + "」" : ""; }
+  // 送る文（リンクは入れない。体のしるしや悩みは、入れない）
+  function okBun() {
+    if (S.lost) return ["「なつめ君の漢方占い」で、占い師に勝った。", "的中 " + S.rate + "%。なつめ君は、今夜の負けをみとめた。", "あなたの体は、当てられるかな。"];
+    return ["「なつめ君の漢方占い」で、書いていない体のことを言い当てられた。",
+      "的中 " + S.rate + "%。" + (okNamaeOn() ? "私は「" + okNa() + "」らしい。" : "体のことは、ないしょ。"),
+      "あなたも、占ってもらって。"];
+  }
+  function okZenbun() { const u = okUrl(); return okBun().join("\n") + (u ? "\n" + u : ""); }
+  function okLoad(src) { return new Promise(function (ok, ng) { const im = new Image(); im.onload = function () { ok(im); }; im.onerror = function () { ng(new Error(src)); }; im.src = src; }); }
+  // 札の絵（たて長 1080×1350）。当たり: 笑顔 / 名前をのせない: ないしょ / 占い師の負け: 照れる
+  function okE() {
+    const W = 1080, H = 1350;
+    const kao = S.lost ? "hazure" : okNamaeOn() ? "atari" : "naisho";
+    const MIN = '"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif';
+    const GO = '"Zen Kaku Gothic New", "Hiragino Sans", "Meiryo", sans-serif';
+    const moji = "なつめ君の漢方占い今夜見立て的中0123456789%";
+    const font = document.fonts && document.fonts.load
+      ? Promise.all([document.fonts.load('800 100px "Shippori Mincho"', moji), document.fonts.load('700 100px "Shippori Mincho"', moji)]).catch(function () { return null; })
+      : Promise.resolve(null);
+    return Promise.all([okLoad("img/heya.jpg"), okLoad("img/" + kao + ".png"), font]).then(function (r) {
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const x = c.getContext("2d");
+      // 部屋
+      const bg = r[0], k = Math.max(W / bg.width, H / bg.height), bw = bg.width * k, bh = bg.height * k;
+      x.drawImage(bg, (W - bw) / 2, (H - bh) * 0.2, bw, bh);
+      x.fillStyle = "rgba(13,9,6,0.22)"; x.fillRect(0, 0, W, H);
+      // なつめ君
+      const nt = r[1], nh = 950, nw = nh * nt.width / nt.height;
+      x.drawImage(nt, (W - nw) / 2, 108, nw, nh);
+      // 上と下を暗くして、字を読みやすくする
+      const g = x.createLinearGradient(0, 0, 0, H);
+      g.addColorStop(0, "rgba(13,9,6,0.62)"); g.addColorStop(0.18, "rgba(13,9,6,0)"); g.addColorStop(0.5, "rgba(13,9,6,0.12)");
+      g.addColorStop(0.68, "rgba(13,9,6,0.93)"); g.addColorStop(1, "rgba(13,9,6,0.98)");
+      x.fillStyle = g; x.fillRect(0, 0, W, H);
+      x.strokeStyle = "#c9a257"; x.lineWidth = 3; x.strokeRect(30, 30, W - 60, H - 60);
+      // 字
+      const sp = function (px) { if ("letterSpacing" in x) x.letterSpacing = px + "px"; };
+      const ji = function (t, y, px, w, col, fam, aki, haba) {
+        let p = px;
+        x.textAlign = "center"; x.textBaseline = "alphabetic"; x.fillStyle = col; sp(aki || 0);
+        x.font = w + " " + p + "px " + fam;
+        while (p > 20 && x.measureText(t).width > (haba || W - 150)) { p -= 2; x.font = w + " " + p + "px " + fam; }
+        x.fillText(t, W / 2 + (aki || 0) / 2, y);
+      };
+      x.shadowColor = "rgba(0,0,0,0.85)"; x.shadowBlur = 14;
+      ji("なつめ君の漢方占い", 108, 46, 700, "#e6cf9a", MIN, 10);
+      ji(S.lost ? "今夜は、占い師の負け" : "今夜の見立て", 968, 38, 700, "#e6cf9a", MIN, 10);
+      // 的中の数（数字・%・「的中」を、ひとまとまりで、まん中に）
+      const parts = [[String(S.rate), 800, 168, 0], ["%", 800, 66, 6], ["的中", 700, 50, 26]];
+      sp(0); x.textAlign = "left";
+      let tw = 0;
+      parts.forEach(function (q) { x.font = q[1] + " " + q[2] + "px " + MIN; q[4] = x.measureText(q[0]).width; tw += q[4] + q[3]; });
+      let px0 = (W - tw) / 2;
+      x.shadowColor = "rgba(255,170,70,0.55)"; x.shadowBlur = 30; x.fillStyle = "#ffe2a6";
+      parts.forEach(function (q) { x.font = q[1] + " " + q[2] + "px " + MIN; px0 += q[3]; x.fillText(q[0], px0, 1122); px0 += q[4]; });
+      x.shadowColor = "rgba(0,0,0,0.85)"; x.shadowBlur = 12;
+      ji(S.lost ? "なつめ君に、勝ちました" : okNamaeOn() ? okNa() : "体のことは、ないしょ", 1204, 62, 800, "#fff3d8", MIN, 2);
+      ji(S.lost ? "ひとつの型に、おさまらない体" : okNamaeOn() ? okTerm() : "書いていないことを、言い当てられました", 1256, 34, 500, "#d9cdb6", MIN, 1);
+      x.shadowBlur = 0;
+      ji("体質を楽しく知るための占いです。診断ではありません。", 1300, 25, 400, "#a8997f", GO, 0);
+      return new Promise(function (ok, ng) { c.toBlob(function (b) { b ? ok(b) : ng(new Error("toBlob")); }, "image/jpeg", 0.9); });
+    });
+  }
+  // 見本を作りなおす（名前をのせる・のせないを切りかえたときも）
+  function okKoushin() {
+    const ban = ++OK.ban;
+    $("okText").textContent = okZenbun();
+    $("okNote").textContent = "";
+    OK.blob = null;
+    OK.machi = okE().then(function (b) {
+      if (ban !== OK.ban) return OK.blob;
+      OK.blob = b;
+      if (OK.url) URL.revokeObjectURL(OK.url);
+      OK.url = URL.createObjectURL(b);
+      $("okImg").src = OK.url;
+      return b;
+    }).catch(function () { if (ban === OK.ban) $("okNote").textContent = "絵を作れませんでした。文は、送れます。"; return null; });
+  }
+  function okFile() { return OK.blob ? new File([OK.blob], "natsume-uranai.jpg", { type: "image/jpeg" }) : null; }
+  function okFileOkureru(f) { try { return !!(f && navigator.canShare && navigator.share && navigator.canShare({ files: [f] })); } catch (e) { return false; } }
+  function okCopy() {
+    const t = okZenbun();
+    // 新しいやり方が使えないとき（アプリの中のブラウザなど）の、予備
+    const yobi = function () {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = t; ta.setAttribute("readonly", ""); ta.style.cssText = "position:fixed;left:-9999px;top:0;opacity:0";
+        document.body.append(ta); ta.select(); ta.setSelectionRange(0, t.length);
+        const ok = document.execCommand("copy"); ta.remove();
+        return ok;
+      } catch (e) { return false; }
+    };
+    return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t).then(function () { return true; }, yobi) : Promise.resolve(yobi());
+  }
+  function okHozon() {
+    if (!OK.blob) return false;
+    const a = document.createElement("a");
+    a.href = OK.url; a.download = "natsume-uranai.jpg";
+    document.body.append(a); a.click(); a.remove();
+    return true;
+  }
+  // 送り先の、投稿や共有の画面を開く（パソコンでは小さな窓、スマホでは新しいタブかアプリ）
+  function okHiraku(u, na) { window.open(u, "okuru_" + na, "noopener,width=620,height=640"); }
+  const okSumaho = function () { return /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (window.matchMedia && window.matchMedia("(pointer: coarse)").matches); };
+  const OKURU = {
+    // LINE: 公式の共有ボタンのしくみ（note と同じ）。リンクがないとき（手もとのファイルを開いたとき）は、文だけを送る
+    line: function () {
+      const u = okUrl();
+      if (u) okHiraku("https://social-plugins.line.me/lineit/share?url=" + encodeURIComponent(u) + "&text=" + encodeURIComponent(okBun().join("\n")), "line");
+      else okHiraku("https://line.me/R/share?text=" + encodeURIComponent(okZenbun()), "line");
+    },
+    x: function () { const u = okUrl(); okHiraku("https://x.com/intent/post?text=" + encodeURIComponent(okBun().join("\n")) + (u ? "&url=" + encodeURIComponent(u) : ""), "x"); },
+    // Facebook: リンクしか送れない（文は入れられない）。絵と題名は、リンクのカードが出す
+    facebook: function () {
+      const u = okUrl();
+      if (!u) { $("okNote").textContent = "公開のページでだけ、送れます。"; return; }
+      okHiraku("https://www.facebook.com/sharer/sharer.php?u=" + encodeURIComponent(u), "facebook");
+    },
+    threads: function () { const u = okUrl(); okHiraku("https://www.threads.com/intent/post?text=" + encodeURIComponent(okBun().join("\n")) + (u ? "&url=" + encodeURIComponent(u) : ""), "threads"); },
+    // Instagram: 絵だけをわたす（文は、貼れるようにコピーしておく）
+    insta: function () {
+      const f = okFile();
+      if (!f) { $("okNote").textContent = "絵を作っています。少し待って、もう一度押してください。"; return; }
+      okCopy();
+      if (okFileOkureru(f)) {
+        $("okNote").textContent = "共有の画面で、Instagram をえらんでください。文は、コピーしてあります。";
+        navigator.share({ files: [f] }).catch(function () { /* やめたときは何もしない */ });
+      } else {
+        okHozon();
+        $("okNote").textContent = "絵を保存しました。Instagram を開いて、この絵をえらんで投稿してください。文は、コピーしてあります。";
+      }
+    },
+    hozon: function () { $("okNote").textContent = okHozon() ? "絵を保存しました。" : "絵を作っています。少し待って、もう一度押してください。"; },
+    copy: function () { okCopy().then(function (ok) { $("okNote").textContent = ok ? "文とリンクをコピーしました。" : "コピーできませんでした。"; }); }
+  };
   $("shareBtn").addEventListener("click", function () {
-    const lines = S.lost
-      ? ["「なつめ君の漢方占い」で、体を占ってもらった。","的中 " + S.rate + "%。今夜は、占い師の負け。"]
-      : ["「なつめ君の漢方占い」で、体を言い当てられた。","的中 " + S.rate + "%。私の体は「" + (D.types[S.type].shou ? D.types[S.type].term : D.types[S.type].name) + "」らしい。"];
-    if (/^https?:/.test(location.protocol)) lines.push(location.origin + location.pathname);
-    const text = lines.join("\n");
-    if (navigator.share) navigator.share({ text: text }).catch(function () { /* やめたときは何もしない */ });
-    else if (navigator.clipboard) navigator.clipboard.writeText(text).then(function () { toast("コピーしました。LINE などに貼れます"); }, function () { toast("コピーできませんでした"); });
-    else toast("この端末では送れませんでした");
+    $("okKiri").hidden = S.lost; // 占い師が負けたときは、体質の名前が出ていない
+    okKoushin();
+    $("okuru").hidden = false;
   });
+  $("okNamae").addEventListener("change", okKoushin);
+  $("okBtns").addEventListener("click", function (e) {
+    const b = e.target.closest("button[data-ok]");
+    if (b && OKURU[b.dataset.ok]) OKURU[b.dataset.ok]();
+  });
+  $("okTojiru").addEventListener("click", function () { $("okuru").hidden = true; });
+  $("okuru").addEventListener("click", function (e) { if (e.target === this) this.hidden = true; });
 
   reset();
   S.done = true; // はじまりの画面では、まだ何も進めていない

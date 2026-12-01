@@ -434,3 +434,54 @@ button { font-family: inherit; cursor: pointer; }
 /* まぜた絵の一覧: 画面が低いときも、9ますが1度に見えるように、少し小さく（2026-11-30） */
 .hy-grid.kyuu .hy-pic { width: min(100%, 11vh); }
 @media (max-height: 640px) { .hy-grid.kyuu .hy-pic { width: min(100%, 9vh); } }
+
+/* まぜた絵の一覧: 絵の大きさを、札を置ける場所の、じっさいの高さから決める（2026-11-30）。
+   画面の高さ（vh）で決めると、スマホのブラウザでは、上下のバーのぶん、場所が思ったより低く、いちばん下の文字が、わくから飛び出した。
+   200px = 題、文字3行ぶん、すきま、ふちの合計。古いブラウザでは、上の決まり（vh）のまま */
+.hyou { container-type: size; }
+@supports (width: 1cqh) { .hy-grid.kyuu .hy-pic { width: min(100%, calc((100cqh - 200px) / 3)); } }
+
+/* 2026-12-01（その2）: はみ出しを、機械でぜんぶ調べて、見つけたものを直す（調べる道具は avatar_work/hamidashi.mjs。docs/26） */
+/* どの札も: 置ける場所より高くなったら、絵を小さくする。大きさは app.js の hyouAwase が測って、--hy-e に入れる */
+.hy-pic, .hy-grid.hitori > img { max-width: var(--hy-e, none); }
+/* 全体像のカード: はじめの絵の大きさも、札を置ける場所のじっさいの高さから決める（画面の高さからだと、ブラウザのバーのぶん、ずれる） */
+@supports (width: 1cqh) { .hy-grid.hitori > img { width: min(62%, calc(100cqh - 235px)); } }
+@supports (width: 1cqh) { @media (max-height: 640px) { .hy-grid.hitori > img { width: min(40%, calc(100cqh - 190px)); } } }
+/* 札は、「ひとつ戻る」のボタンの下から（3px 重なっていた） */
+.hyou { top: 46px; }
+/* 札を出している間は、当てた数の丸をかくす（札の左上の角に、重なっていた） */
+.scene.hyou-on .dots { visibility: hidden; }
+/* はじめの札: 背の低いスマホで、いちばん下の注意書きが切れていた。上は、「音」のボタンの下まで使う */
+.profile { max-height: calc(100% - 40px); }
+@media (max-height: 580px) {
+  .pf-card { padding: 14px 16px 10px; }
+  .pf-head { padding-bottom: 4px; }
+  .pf-lead { font-size: 11.5px; line-height: 1.45; }
+  .pf-row { padding: 2px 0; }
+  .pf-chips.icons img { height: 40px; }
+  .pf-chips.icons .pf-chip::after { width: 60px; height: 58px; margin-right: -30px; }
+}
+
+/* だれかに送る（送り方をえらぶ画面。2026-12-01。docs/28） */
+.okuru { position: absolute; inset: 0; z-index: 8; display: flex; align-items: flex-end; background: rgba(8,5,3,0.8); }
+.ok-sheet { width: 100%; max-height: 100%; overflow-y: auto; padding: 16px 14px calc(12px + env(safe-area-inset-bottom)); background: var(--wood); border-top: 1px solid var(--gold); border-radius: 14px 14px 0 0; box-shadow: 0 -10px 30px rgba(0,0,0,0.6); animation: ok-in 0.28s ease-out; }
+@keyframes ok-in { from { transform: translateY(30%); opacity: 0; } }
+.ok-sheet h2 { margin: 0 0 10px; text-align: center; font-family: "Shippori Mincho", serif; font-weight: 700; font-size: 17px; letter-spacing: 0.12em; color: var(--gold-soft); }
+.ok-mae { display: flex; gap: 10px; align-items: center; padding: 8px; border: 1px solid rgba(201,162,87,0.4); border-radius: 8px; background: rgba(0,0,0,0.3); }
+.ok-mae img { flex: 0 0 96px; width: 96px; aspect-ratio: 4 / 5; object-fit: cover; border: 1px solid var(--gold); border-radius: 3px; background: #1a110a; }
+.ok-mae p { margin: 0; min-width: 0; font-size: 12.5px; line-height: 1.6; color: #e3d6bd; white-space: pre-line; overflow-wrap: anywhere; }
+.ok-kiri { display: flex; align-items: center; justify-content: space-between; margin: 10px 4px 0; font-size: 14px; cursor: pointer; }
+.ok-kiri input { width: 22px; height: 22px; accent-color: var(--shu); }
+/* 送り先の一覧（note の共有メニューにならって、印と名前を、たてに並べる） */
+.ok-list { display: flex; flex-direction: column; margin-top: 10px; border: 1px solid rgba(201,162,87,0.4); border-radius: 8px; background: rgba(0,0,0,0.3); overflow: hidden; }
+.ok-list button { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 44px; padding: 9px 16px; background: none; border: 0; color: var(--paper); font-size: 15.5px; font-weight: 700; text-align: left; -webkit-tap-highlight-color: transparent; }
+.ok-list button:hover, .ok-list button:focus-visible { background: rgba(201,162,87,0.16); outline: none; }
+.ok-list button:active { background: rgba(201,162,87,0.28); }
+.ok-list button small { margin-left: 10px; font-size: 11.5px; font-weight: 400; color: #cdbd9f; }
+.ok-list hr { width: 100%; height: 0; margin: 0; border: 0; border-top: 1px solid rgba(201,162,87,0.3); }
+.ok-ic { flex: 0 0 22px; width: 22px; height: 22px; fill: currentColor; }
+.ok-ic.sen { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.ok-ic.ok-line { fill: #06c755; } .ok-ic.ok-fb { fill: #5b9bff; }
+.ok-note { min-height: 1.6em; margin: 8px 2px 0; font-size: 12.5px; line-height: 1.6; color: var(--gold-soft); text-align: center; }
+.ok-tojiru { display: block; margin: 2px auto 0; padding: 8px 28px; background: none; border: 0; color: #a8997f; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .ok-sheet { animation: none; } }
