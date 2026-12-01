@@ -1528,7 +1528,20 @@
   //         Instagram は、外から投稿の画面を開くリンクがないので、絵をスマホの共有画面にわたすか、保存してもらう。
   const OK = { blob: null, url: "", ban: 0, machi: null };
   function okNamaeOn() { return !S.lost && $("okNamae").checked; }
-  function okUrl() { return /^https?:/.test(location.protocol) ? location.origin + location.pathname : ""; }
+  function okMoto() { return /^https?:/.test(location.protocol) ? location.origin + location.pathname.replace(/index[.]html$/, "") : ""; }
+  // 送るリンクは、結果ごとの「送る用のページ」（s/かぎ.html）。リンクを貼ったときのカードに、その結果の絵が出る。
+  // ページと絵は、前もって作ってある（avatar_work/make_okuru_s.mjs。かぎの決め方は、あちらと同じにする）。
+  // リンクに入るのは、送る人が見せると決めたものだけ（名前をのせないときは naisho）。人が開くと、すぐゲームへ移る
+  function okKagi() {
+    const N = D.flow.reduce(function (n, st) { return n + (st.do === "ate" ? (st.n || 1) : 0); }, 0);
+    let ari = false;
+    for (let k = 0; k <= 2 * N; k++) if (Math.round(k / (2 * N) * 100) === S.rate) ari = true;
+    if (!ari) return "";
+    if (S.lost) return S.rate < 50 ? "make-" + S.rate : "";
+    if (!okNamaeOn()) return "naisho-" + S.rate;
+    return D.types[S.type] ? S.type + "-" + S.rate : "";
+  }
+  function okUrl() { const m = okMoto(); if (!m) return ""; const k = okKagi(); return k ? m + "s/" + k + ".html" : m; }
   function okNa() { const TY = D.types[S.type]; return String(TY.na || (TY.shou ? TY.term : TY.name)).replace(/｜/g, ""); }
   function okTerm() { const TY = D.types[S.type]; return TY.na ? "中医学のことばでは「" + TY.term + "」" : ""; }
   // 送る文（リンクは入れない。体のしるしや悩みは、入れない）
