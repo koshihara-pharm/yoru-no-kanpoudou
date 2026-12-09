@@ -1150,6 +1150,38 @@
       const TY = D.types[S.type];
       if (TY.shoku) { await speak(D.shokuLead, "soft"); await pause(); await speak(TY.shoku); await pause(); }
     },
+    // 漢方薬の名前（2026-12-02。ためし）。聞いて、「知りたい」人にだけ、名前の札を見せる。すすめない（せりふは data.js の kanpou）
+    kanpou: async function () {
+      const K = D.kanpou, TY = D.types[S.type], list = TY.kanpou;
+      if (!K || !list || !list.length) return;
+      S.phase = "kanpou";
+      const shou = (TY.shou && TY.shou.ji) || TY.term;
+      const ire = function (x) { return x.replace(/〈SHOU〉/g, shou); };
+      await speak(K.ask, "soft");
+      const c = await choose([{ label: K.yes, cls: "yes", v: "yes" }, { label: K.no, cls: "quiet", v: "no" }]);
+      if (c.v === "no") { await sayShort(K.noLine, "soft"); return; }
+      $("hyTitle").textContent = ire(K.title);
+      const grid = $("hyGrid");
+      grid.innerHTML = "";
+      grid.classList.add("kusuri");
+      const ul = document.createElement("ul");
+      list.forEach(function (k) {
+        const li = document.createElement("li");
+        const na = document.createElement("b"); na.textContent = k.na;
+        const yomi = document.createElement("small"); yomi.textContent = "（" + k.yomi + "）";
+        const hito = document.createElement("span"); hito.textContent = k.hito;
+        li.append(na, yomi, hito);
+        ul.append(li);
+      });
+      const note = document.createElement("p"); note.textContent = K.note;
+      grid.append(ul, note);
+      $("hyou").hidden = false;
+      scene.classList.add("hyou-on");
+      SND.pop();
+      await say([ire(K.lead)].concat(K.ato.map(ire)), "soft");
+      hideHyou();
+      grid.classList.remove("kusuri");
+    },
     // 短い問いを、1つずつ（data.js の toi）。答えるたびに、水晶が澄む
     toi: async function () {
       S.phase = "toi";
@@ -1367,7 +1399,8 @@
     // ここまでの体の当てが少なすぎたら、負けを認めて終わる
     shoubu: async function () {
       const got = S.bodyMarks.filter(function (m) { return m === "hit"; }).length + 0.5 * S.bodyMarks.filter(function (m) { return m === "some"; }).length;
-      if (S.bodyMarks.length && got < TU.makeMiman) {
+      // 確かめる用の ?taishitsu= がついているときは、負けにしない（負けると、体質を明かす所も、漢方の札も、出ないので）
+      if (S.bodyMarks.length && got < TU.makeMiman && !D.types[q.get("taishitsu")]) {
         S.phase = "make";
       rec("負け", "決まらなかった");
         scene.dataset.face = "hazure"; NAT("face", "miss");
@@ -1380,6 +1413,8 @@
     // 体質を明かす。中医学のことばと表（shou）が書いてある体質は、それで。まだの体質は、いままでどおり、鍋と、出やすいこと
     shou: async function () {
       S.type = top();
+      // 確かめる用。開く場所の終わりに ?taishitsu=kikyo などをつけると、その体質に決まったことにする
+      if (D.types[q.get("taishitsu")]) S.type = q.get("taishitsu");
       rec("決まり", D.types[S.type].term);
       if (D.types[S.type].shou) return await showShou();
       await showNabe();

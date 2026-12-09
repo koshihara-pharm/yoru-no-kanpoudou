@@ -485,3 +485,22 @@ button { font-family: inherit; cursor: pointer; }
 .ok-note { min-height: 1.6em; margin: 8px 2px 0; font-size: 12.5px; line-height: 1.6; color: var(--gold-soft); text-align: center; }
 .ok-tojiru { display: block; margin: 2px auto 0; padding: 8px 28px; background: none; border: 0; color: #a8997f; font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .ok-sheet { animation: none; } }
+
+/* 漢方薬の名前の札（2026-12-02。ためし）。名前を大きく、読みと、ひとことを小さく。下に「すすめているのでは、ありません」 */
+.hy-grid.kusuri { display: block; }
+.hy-grid.kusuri ul { margin: 2px 2px 0; padding: 0; list-style: none; font-family: "Shippori Mincho", serif; }
+.hy-grid.kusuri li { padding: 9px 2px; border-bottom: 1px solid rgba(74,42,24,0.2); animation: row-in 0.35s ease-out backwards; }
+.hy-grid.kusuri li:nth-child(2) { animation-delay: 0.12s; } .hy-grid.kusuri li:nth-child(3) { animation-delay: 0.24s; }
+.hy-grid.kusuri b { font-weight: 800; font-size: clamp(18px, 5.4vw, 22px); letter-spacing: 0.08em; color: var(--shu-dark); }
+.hy-grid.kusuri small { font-weight: 700; font-size: clamp(11px, 3.1vw, 13px); color: #5d4a35; }
+.hy-grid.kusuri span { display: block; margin-top: 2px; font-weight: 700; font-size: clamp(13px, 3.7vw, 15px); line-height: 1.5; }
+.hy-grid.kusuri p { margin: 9px 2px 0; text-align: center; font-family: "Shippori Mincho", serif; font-weight: 700; font-size: clamp(11px, 3.1vw, 12.5px); color: #5d4a35; }
+@media (prefers-reduced-motion: reduce) { .hy-grid.kusuri li { animation: none; } }
+/* 小さいスマホ: 札をつめる（せりふのわくが高いと、置ける場所がせまいので） */
+@media (max-height: 640px) {
+  .hy-card:has(.kusuri) { padding-top: 9px; padding-bottom: 7px; } .hy-card:has(.kusuri) h2 { font-size: 14.5px; margin-bottom: 2px; padding-bottom: 3px; }
+  .hy-grid.kusuri li { padding: 4px 2px; } .hy-grid.kusuri b { font-size: 16px; } .hy-grid.kusuri small { font-size: 10.5px; }
+  .hy-grid.kusuri span { margin-top: 0; font-size: 12px; line-height: 1.35; } .hy-grid.kusuri p { margin-top: 4px; font-size: 10.5px; }
+}
+/* 名前が長い薬（柴胡加竜骨牡蛎湯 など）: 読みを、とちゅうで折らずに、まるごと次の行へ送る */
+.hy-grid.kusuri small { display: inline-block; }
