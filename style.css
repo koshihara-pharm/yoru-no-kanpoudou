@@ -192,6 +192,10 @@ button { font-family: inherit; cursor: pointer; }
 .answers { display: grid; gap: 8px; margin-top: 10px; min-height: 52px; }
 .answers.three { grid-template-columns: repeat(3, 1fr); }
 .answers.two { grid-template-columns: repeat(2, 1fr); }
+/* いくつも選べる問い: 選んだものは、金のふちで明るく。下の「これで」は、横いっぱい */
+.answers.multi .btn.on { background: #4a3210; border-color: #ffd98a; color: #fff3d0; font-weight: 700; box-shadow: 0 0 0 1px #ffd98a inset; }
+.answers.multi .btn.kimeru { grid-column: 1 / -1; }
+.answers.multi .btn.kimeru:disabled { opacity: 0.35; }
 /* 悩みの種類を教えてもらう一覧 */
 .answers.cats { grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .answers.cats .btn { font-size: 14px; padding: 10px 4px; }

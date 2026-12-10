@@ -53,6 +53,58 @@
     init: function () {
       if (!this.ctx) { try { this.ctx = new (window.AudioContext || window.webkitAudioContext)(); } catch (e) { this.ctx = null; } }
       if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+      // if (this.ctx) this.suzumushi(); // 鈴虫は、いったん止めている（音がまだ微妙なので）。もどすときは、この行の頭の // を消す
+    },
+    // 鈴虫（夜の店の外で、小さく鳴いている）。はじめたら、ずっと鳴る。「音 なし」と、画面をはなれたときは、だまる
+    mushi: null,
+    suzumushi: function () {
+      if (this.mushi || !this.ctx) return;
+      const s = this, c = this.ctx, out = c.createGain();
+      out.gain.value = 0;
+      out.connect(c.destination);
+      this.mushi = out;
+      // 1ぴき分。高い音を、こまかくふるわせて「リーン」にする
+      // f 音の高さ / vol 大きさ / pan 左右（-1〜1） / furu ふるえの速さ / ma 鳴くあいだの長さ（秒）
+      function ippiki(f, vol, pan, furu, ma) {
+        const o = c.createOscillator(), o2 = c.createOscillator(), g2 = c.createGain();
+        const trem = c.createGain(), lfo = c.createOscillator(), lg = c.createGain(), env = c.createGain();
+        o.type = "sine"; o.frequency.value = f;
+        o2.type = "sine"; o2.frequency.value = f * 2.01; g2.gain.value = 0.12; // 上にうすく重ねて、鈴っぽくする
+        lfo.type = "sine"; lfo.frequency.value = furu;
+        trem.gain.value = 0.5; lg.gain.value = 0.5;
+        lfo.connect(lg).connect(trem.gain);
+        env.gain.value = 0.0001;
+        o.connect(trem); o2.connect(g2).connect(trem);
+        let saki = trem.connect(env);
+        if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = pan; saki = saki.connect(p); }
+        saki.connect(out);
+        o.start(); o2.start(); lfo.start();
+        let nokori = 3 + Math.floor(Math.random() * 5);
+        (function naku() {
+          const len = 0.85 + Math.random() * 0.4;
+          if (c.state === "running") {
+            const t = c.currentTime + 0.05;
+            env.gain.cancelScheduledValues(t);
+            env.gain.setValueAtTime(0.0001, t);
+            env.gain.exponentialRampToValueAtTime(vol, t + len * 0.3);
+            env.gain.setValueAtTime(vol, t + len * 0.55);
+            env.gain.exponentialRampToValueAtTime(0.0001, t + len);
+          }
+          let yasumi = len + ma * (0.6 + Math.random() * 0.8);
+          nokori--;
+          if (nokori <= 0) { nokori = 3 + Math.floor(Math.random() * 6); yasumi += 1.5 + Math.random() * 4; } // ときどき、ひと休み
+          setTimeout(naku, yasumi * 1000);
+        })();
+      }
+      ippiki(4200, 0.011, -0.35, 27, 0.35);                              // 近くの1ぴき
+      setTimeout(function () { ippiki(3950, 0.005, 0.5, 24, 0.6); }, 1700); // 遠くの1ぴき
+      document.addEventListener("visibilitychange", function () { s.mushiAwase(); });
+      this.mushiAwase();
+    },
+    // 鈴虫を、鳴らすか、だまらせるか（ふわっと変える）
+    mushiAwase: function () {
+      if (!this.mushi || !this.ctx) return;
+      this.mushi.gain.setTargetAtTime(this.on && !document.hidden ? 1 : 0, this.ctx.currentTime, 0.25);
     },
     tone: function (f, dur, type, vol, when) {
       if (!this.on || !this.ctx) return;
@@ -270,6 +322,62 @@
     });
   }
 
+  // いくつも選べる問い（2026-12-10）。押すたびに、つく・消える。下の「これで」で決める。選んだものを、ならびで返す
+  // 点のない答え（「とくにない」「ふつう」）は、ほかと一緒には選べない
+  function chooseMulti(options, layout, okLabel) {
+    if (REPLAY.length) {
+      const e = REPLAY[0];
+      if (e.k === "cm" && e.is.every(function (i) { return options[i]; })) { REPLAY.shift(); LOG.push(e); $("answers").innerHTML = ""; return Promise.resolve(e.is.map(function (i) { return options[i]; })); }
+    }
+    if (REPLAYING) replayOwari();
+    return new Promise(function (res) {
+      const box = $("answers"), on = [], bs = [];
+      const nai = function (o) { return !o.w || !Object.keys(o.w).length; };
+      box.innerHTML = "";
+      box.className = "answers multi" + (layout ? " " + layout : "");
+      const ok = document.createElement("button");
+      ok.type = "button";
+      ok.className = "btn yes kimeru";
+      ok.textContent = okLabel;
+      ok.disabled = true;
+      function draw() {
+        bs.forEach(function (b, i) { const x = on.indexOf(options[i]) !== -1; b.classList.toggle("on", x); b.setAttribute("aria-pressed", x ? "true" : "false"); });
+        ok.disabled = !on.length;
+      }
+      options.forEach(function (o) {
+        const b = document.createElement("button");
+        b.type = "button";
+        b.className = "btn";
+        b.textContent = o.label;
+        b.addEventListener("click", function (e) {
+          e.stopPropagation();
+          if (T.typing && T.finish) T.finish();
+          const at = on.indexOf(o);
+          if (at !== -1) on.splice(at, 1);
+          else {
+            if (nai(o) || (on[0] && nai(on[0]))) on.length = 0;
+            on.push(o);
+          }
+          SND.maru();
+          draw();
+        });
+        bs.push(b);
+        box.append(b);
+      });
+      ok.addEventListener("click", function (e) {
+        e.stopPropagation();
+        if (!on.length) return;
+        const picked = options.filter(function (o) { return on.indexOf(o) !== -1; });
+        box.innerHTML = "";
+        NAT("answered");
+        logPush({ k: "cm", is: picked.map(function (o) { return options.indexOf(o); }) });
+        res(picked);
+      });
+      box.append(ok);
+      draw();
+    });
+  }
+
   // ---------- 場面の動き ----------
   const scene = $("scene");
   const stage = $("stage");
@@ -446,8 +554,10 @@
     renderDots($("dots"), S.marks, BODY + 1);
   }
 
+  // 札の答えは、1つのときも、いくつものとき（配列）もある。どれか1つでも入っていれば、当たり
+  function hasAny(list, v) { return [].concat(v).some(function (x) { return list.indexOf(x) !== -1; }); }
   function matches(when) {
-    return Object.keys(when).every(function (k) { return when[k].indexOf(S.profile[k]) !== -1; });
+    return Object.keys(when).every(function (k) { return hasAny(when[k], S.profile[k]); });
   }
 
   const ANS3 = [{ label: "ある", v: "hit", cls: "yes" }, { label: "ときどき", v: "some" }, { label: "ない", v: "miss" }];
@@ -473,7 +583,7 @@
       $("pfIn").classList.toggle("naga", (P.seal || "").length > 1); // 2文字より長いはんこは、小さい字でたてに並べる
 
       function shown(row) {
-        return !row.onlyIf || Object.keys(row.onlyIf).every(function (k) { return (picked[k] ? picked[k].v : S.profile[k]) === row.onlyIf[k]; });
+        return !row.onlyIf || Object.keys(row.onlyIf).every(function (k) { return (picked[k] ? picked[k][0].v : S.profile[k]) === row.onlyIf[k]; });
       }
       function clearRow(id) {
         delete picked[id];
@@ -513,11 +623,25 @@
           b.setAttribute("aria-pressed", "false");
           b.addEventListener("click", function () {
             if (sheet.classList.contains("busy")) return;
-            clearRow(row.id);
-            picked[row.id] = o;
-            wrap.classList.add("picked");
-            b.classList.add("on");
-            b.setAttribute("aria-pressed", "true");
+            // いくつも選べる札: 押すたびに、丸がついたり消えたりする。「ふつう」「とくにない」は、ほかと一緒には選べない
+            const naiO = function (x) { return !x.w && !x.wIf; };
+            if (P.multi && !naiO(o) && picked[row.id] && !naiO(picked[row.id][0])) {
+              const at = picked[row.id].indexOf(o);
+              if (at !== -1) picked[row.id].splice(at, 1); else picked[row.id].push(o);
+              const on = at === -1;
+              b.classList.toggle("on", on);
+              b.setAttribute("aria-pressed", on ? "true" : "false");
+              if (!picked[row.id].length) clearRow(row.id);
+            } else {
+              const onaji = P.multi && picked[row.id] && picked[row.id].length === 1 && picked[row.id][0] === o;
+              clearRow(row.id);
+              if (!onaji) {
+                picked[row.id] = [o];
+                wrap.classList.add("picked");
+                b.classList.add("on");
+                b.setAttribute("aria-pressed", "true");
+              }
+            }
             SND.maru();
             refresh();
           });
@@ -533,17 +657,18 @@
         if (ok.disabled || sheet.classList.contains("busy")) return;
         sheet.classList.add("busy");
         P.rows.forEach(function (row) {
-          const o = picked[row.id];
-          S.profile[row.id] = o ? o.v : "";
-          if (o && o.w) addW(o.w);
+          const os = picked[row.id] || [];
+          S.profile[row.id] = P.multi ? os.map(function (o) { return o.v; }) : (os[0] ? os[0].v : "");
+          os.forEach(function (o) { if (o.w) addW(o.w); });
         });
         // wIf: はじめの札の答えが合う人にだけ足す点（「冷えのぼせ」は、年齢と月のもので、読み方が変わる）
         P.rows.forEach(function (row) {
-          const o = picked[row.id];
-          if (o && o.wIf) o.wIf.forEach(function (c) { if (matches(c.when)) addW(c.w); });
+          (picked[row.id] || []).forEach(function (o) {
+            if (o.wIf) o.wIf.forEach(function (c) { if (matches(c.when)) addW(c.w); });
+          });
         });
-        logPush({ k: "p", picks: P.rows.reduce(function (m, row) { if (picked[row.id]) m[row.id] = row.options.indexOf(picked[row.id]); return m; }, {}) });
-        rec("札", P.title + "｜" + P.rows.filter(function (row) { return picked[row.id]; }).map(function (row) { return row.label + ": " + picked[row.id].label.replace(/｜/g, ""); }).join(" / "));
+        logPush({ k: "p", picks: P.rows.reduce(function (m, row) { if (picked[row.id]) m[row.id] = picked[row.id].map(function (o) { return row.options.indexOf(o); }); return m; }, {}) });
+        rec("札", P.title + "｜" + P.rows.filter(function (row) { return picked[row.id]; }).map(function (row) { return row.label + ": " + picked[row.id].map(function (o) { return o.label.replace(/｜/g, ""); }).join("・"); }).join(" / "));
         if (S.profile.sex === "m") S.profile.tsuki = "nai";
         // わたす: なつめのはんこが落ちる → 一拍 → 札が水晶に吸いこまれる → 水晶が返事をする
         if (!FAST) {
@@ -575,7 +700,7 @@
         const e = REPLAY.shift();
         P.rows.forEach(function (row) {
           const i = e.picks[row.id];
-          if (i != null && !rowEls[row.id].hidden) rowEls[row.id].querySelectorAll(".pf-chip")[i].click();
+          if (i != null && !rowEls[row.id].hidden) [].concat(i).forEach(function (n) { rowEls[row.id].querySelectorAll(".pf-chip")[n].click(); });
         });
         if (!ok.disabled) ok.onclick();
         else replayOwari();
@@ -841,7 +966,7 @@
   // 遊ぶ人が今夜「そうだ」と教えてくれたことか（札の答え、舌の答え、当たった体のしるし）
   function oshieta(ate) {
     if (!ate) return false;
-    const some = function (o, have) { return Object.keys(o || {}).some(function (k) { return o[k].indexOf(have[k]) !== -1; }); };
+    const some = function (o, have) { return Object.keys(o || {}).some(function (k) { return hasAny(o[k], have[k]); }); };
     return some(ate.fuda, S.profile) || some(ate.shita, S.shita) ||
       (ate.word || []).some(function (w) { return S.hitWords.some(function (h) { return h.word === w; }); });
   }
@@ -1189,14 +1314,16 @@
       if (D.toiMae) { await speak(D.toiMae, "soft"); await pause(); }
       for (const q of D.toi) {
         await speak(q.text);
-        const o = await choose(q.options, "two");
-        addW(o.w);
-        if (o.tell) S.answers.push({ sc: { name: q.name, eye: o.eye || q.eye }, o: o });
+        const os = await chooseMulti(q.options, "two", D.toiOk);
+        os.forEach(function (o) {
+          addW(o.w);
+          if (o.tell) S.answers.push({ sc: { name: q.name, eye: o.eye || q.eye }, o: o });
+        });
         S.asked++;
         setClear(S.asked / TU.suishoToi);
         pulse();
         SND.answer(S.asked);
-        rec("問い", q.name + ": " + o.label);
+        rec("問い", q.name + ": " + os.map(function (o) { return o.label; }).join("・"));
         await sleep(160);
       }
     },
@@ -1553,6 +1680,7 @@
     e.stopPropagation();
     SND.on = !SND.on;
     if (SND.on) SND.init();
+    SND.mushiAwase();
     this.textContent = SND.on ? "音 あり" : "音 なし";
   });
 
