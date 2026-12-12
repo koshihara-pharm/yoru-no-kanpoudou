@@ -508,3 +508,24 @@ button { font-family: inherit; cursor: pointer; }
 }
 /* 名前が長い薬（柴胡加竜骨牡蛎湯 など）: 読みを、とちゅうで折らずに、まるごと次の行へ送る */
 .hy-grid.kusuri small { display: inline-block; }
+
+/* 外したとき、教えてもらう（2026-12-11）。ひとこと書く所と、送るものの注意書き */
+.hy-grid.kaku, .hy-grid.okuri-chui { display: block; }
+.hy-grid.kaku textarea { display: block; width: 100%; box-sizing: border-box; padding: 8px 10px; font: 700 16px/1.6 "Zen Kaku Gothic New", sans-serif; color: #2b1a10; background: rgba(255,250,238,0.9); border: 1px solid rgba(74,42,24,0.55); border-radius: 6px; resize: none; }
+.hy-grid.kaku textarea:focus { outline: 2px solid var(--shu-dark); outline-offset: 1px; }
+.hy-grid.kaku .kaku-kazu { margin-top: 3px; text-align: right; font-size: 11.5px; color: #5d4a35; }
+.hy-grid.kaku p, .hy-grid.okuri-chui p { margin: 6px 2px 0; font-size: clamp(12px, 3.4vw, 13.5px); line-height: 1.6; color: #4a3524; overflow-wrap: anywhere; }
+.hy-grid.okuri-chui p { margin-top: 2px; font-size: clamp(13px, 3.7vw, 15px); }
+.hy-grid.okuri-chui p.koumoku { display: grid; grid-template-columns: 6.2em 1fr; gap: 0 8px; padding: 5px 0; border-bottom: 1px dotted rgba(74, 53, 36, 0.35); }
+.hy-grid.okuri-chui p.koumoku b { font-weight: 800; color: #7a2e1e; }
+.hy-grid.okuri-chui p:not(.koumoku) { margin-top: 8px; font-size: clamp(12px, 3.3vw, 13.5px); }
+
+/* 学ぶ場面の絵（教えてもらったあと、部屋となつめ君の上に、ゆっくり出る） */
+.manabu { position: absolute; left: 0; right: 0; top: 0; height: max(100%, var(--sh)); background: #0d0906 32% 30% / cover no-repeat; opacity: 0; transition: opacity 1.4s ease; z-index: 1; pointer-events: none; }
+.scene.manabu-on .manabu { opacity: 1; }
+.scene.manabu-on .chara { opacity: 0; transition: opacity 1.4s ease; }
+.scene.manabu-on .dots { visibility: hidden; }
+/* 学ぶ場面の、動く絵（manabu.js）。絵と同じ形（たて3：よこ2）の箱を、止まった絵と同じ場所に重ねる */
+.manabu { container-type: size; }
+/* 横は、ろうそくが切れないよう、左よりに合わせる（止まった絵の 32% 30% と同じ場所） */
+.manabu-e { position: absolute; left: calc((100cqw - max(100cqw, 66.667cqh)) * 0.32); width: max(100cqw, 66.667cqh); aspect-ratio: 2 / 3; top: calc((100cqh - max(150cqw, 100cqh)) * 0.3); }

@@ -216,6 +216,7 @@
   }
   function loadKao() {
     document.querySelectorAll(".chara img[data-src]").forEach(function (im) { im.src = im.dataset.src; im.removeAttribute("data-src"); });
+    if (!manabuE && D.oshieru.manabuImg) { manabuE = new Image(); manabuE.src = D.oshieru.manabuImg; }
   }
 
   // ---------- せりふ ----------
@@ -293,10 +294,14 @@
     await beat((base || TU.echoMs) + plain(text).length * (TU.mojiYomuMs || 50));
   }
 
+  // 読める記録: そのとき出ていたせりふ（はじめの20字）と、押したボタンの言葉。送ってよいと言われたときだけ、いっしょに送る（docs/32）。
+  // はじめの札（年代・性別・体型）は、ここを通らないので、入らない
+  let YOMERU = [];
+  function yomu(kotae) { YOMERU.push([plain(T.full || "").slice(0, 20), String(kotae || "")]); }
   function choose(options, layout) {
     if (REPLAY.length) {
       const e = REPLAY[0];
-      if (e.k === "c" && options[e.i]) { REPLAY.shift(); LOG.push(e); $("answers").innerHTML = ""; return Promise.resolve(options[e.i]); }
+      if (e.k === "c" && options[e.i]) { REPLAY.shift(); LOG.push(e); yomu(options[e.i].label); $("answers").innerHTML = ""; return Promise.resolve(options[e.i]); }
     }
     if (REPLAYING) replayOwari();
     return new Promise(function (res) {
@@ -315,6 +320,7 @@
           box.innerHTML = "";
           NAT("answered");
           logPush({ k: "c", i: options.indexOf(o) });
+          yomu(o.label);
           res(o);
         });
         box.append(b);
@@ -327,7 +333,7 @@
   function chooseMulti(options, layout, okLabel) {
     if (REPLAY.length) {
       const e = REPLAY[0];
-      if (e.k === "cm" && e.is.every(function (i) { return options[i]; })) { REPLAY.shift(); LOG.push(e); $("answers").innerHTML = ""; return Promise.resolve(e.is.map(function (i) { return options[i]; })); }
+      if (e.k === "cm" && e.is.every(function (i) { return options[i]; })) { REPLAY.shift(); LOG.push(e); yomu(e.is.map(function (i) { return options[i].label; }).join("・")); $("answers").innerHTML = ""; return Promise.resolve(e.is.map(function (i) { return options[i]; })); }
     }
     if (REPLAYING) replayOwari();
     return new Promise(function (res) {
@@ -371,6 +377,7 @@
         box.innerHTML = "";
         NAT("answered");
         logPush({ k: "cm", is: picked.map(function (o) { return options.indexOf(o); }) });
+        yomu(picked.map(function (o) { return o.label; }).join("・"));
         res(picked);
       });
       box.append(ok);
@@ -487,7 +494,7 @@
   let S = null;
 
   function reset() {
-    LOG = [];
+    LOG = []; YOMERU = [];
     S = {
       scores: ORDER.reduce(function (o, t) { o[t] = 0; return o; }, {}),
       profile: {}, shita: {}, phase: "", done: false,
@@ -501,7 +508,7 @@
       type: null, act: "", rate: 0, lost: false,
       times: { start: performance.now(), firstGuess: 0, end: 0 }
     };
-    scene.classList.remove("reveal", "vision", "dim");
+    scene.classList.remove("reveal", "vision", "dim", "manabu-on"); // 学ぶ場面の絵も、はじめに戻すときに消す
     hideHyou();
     stage.classList.remove("quake");
     fx(null);
@@ -570,7 +577,7 @@
       S.phase = "fuda";
       $("pfTitle").textContent = P.title;
       $("pfLead").textContent = P.lead;
-      $("pfNote").textContent = P.note;
+      $("pfNote").textContent = (TU.okuru && TU.okuriSaki) ? D.oshieru.noteOkuru : P.note;
       const ok = $("pfOk");
       ok.textContent = P.ok;
       const rowsEl = $("pfRows");
@@ -1531,7 +1538,7 @@
         S.phase = "make";
       rec("負け", "決まらなかった");
         scene.dataset.face = "hazure"; NAT("face", "miss");
-        await say(D.lose, "soft");
+        await oshieteMorau(); // 2026-12-11: 「負け」と言わずに、教えてもらう
         return "lose";
       }
     },
@@ -1555,6 +1562,144 @@
       await say([(TY.shou && TY.shou.close) || TY.close].concat(D.sendoff), "soft");
     }
   };
+
+  // ---------- 外したとき、教えてもらう（2026-12-11。計画は docs/plan_oshiete.html）----------
+  // 8枚の絵（7つの体質と「こまっていない」）から、近い1枚をえらんでもらう。「この中に、ない」なら、ひとこと書ける。「言いたくない」なら、聞かない。
+  // 答えを外に送るのは、受け口が書いてあって（tune.okuriSaki）、聞いて「いいよ」と言われたときだけ。名前も、その人の番号も、つけない
+  function okuruOn() { return !!(TU.okuru && TU.okuriSaki) || q.has("okuritest"); } // ?okuritest は確かめる用。聞く画面は出るが、受け口が空なら、何も送らない
+  async function oshieteMorau() {
+    const O = D.oshieru;
+    S.phase = "oshieru";
+    S.oshieta = ""; S.kotoba = "";
+    await say(O.mae, "soft");
+    const rows = ORDER.filter(function (t) { return D.types[t].cardImg && D.types[t].na; })
+      .map(function (t) { return { id: t, na: D.types[t].na, img: D.types[t].cardImg }; })
+      .concat([{ id: "heiwa", na: O.heiwa.na, img: O.heiwa.img }]);
+    $("hyTitle").textContent = O.title;
+    const grid = $("hyGrid");
+    grid.innerHTML = "";
+    grid.classList.add("kyuu", "erabu");
+    const shita = [{ label: O.nai, v: "nai" }, { label: O.iwanai, v: "iwanai", cls: "quiet" }];
+    const eranda = new Promise(function (res) {
+      rows.forEach(function (r, i) {
+        const cell = document.createElement("figure");
+        cell.className = "hy-cell";
+        cell.setAttribute("role", "button");
+        cell.tabIndex = 0;
+        const pic = document.createElement("div"); pic.className = "hy-pic";
+        const im = document.createElement("img"); im.src = r.img; im.alt = ""; pic.append(im);
+        const cap = document.createElement("figcaption"); cap.textContent = r.na.replace(/｜/g, "​");
+        cell.append(pic, cap);
+        const osu = function (e) {
+          e.stopPropagation();
+          if (T.typing && T.finish) T.finish();
+          cell.classList.add("maru"); SND.maru(); pulse();
+          $("answers").innerHTML = "";
+          logPush({ k: "c", i: shita.length + i }); // 戻るボタン用。下の2つのボタンのあとの番号にする
+          setTimeout(function () { res({ v: r.id }); }, FAST ? 0 : 450);
+        };
+        cell.addEventListener("click", osu);
+        cell.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); osu(e); } });
+        grid.append(cell);
+      });
+    });
+    $("hyou").hidden = false;
+    scene.classList.add("hyou-on");
+    SND.pop();
+    await speak(O.ask);
+    let c;
+    const mae = REPLAY[0];
+    if (mae && mae.k === "c" && rows[mae.i - shita.length]) { REPLAY.shift(); LOG.push(mae); c = { v: rows[mae.i - shita.length].id }; }
+    else c = await Promise.race([eranda, choose(shita, "two")]);
+    hideHyou();
+    grid.classList.remove("kyuu", "erabu");
+    S.oshieta = c.v;
+    rec("教えてもらった", c.v);
+    fx(null); // 外れの顔から、待つ顔にもどす（顔を空にすると、なつめ君が消えてしまう）
+    if (c.v === "iwanai") { await say(O.iwanaiGo, "soft"); return; }
+    if (c.v === "nai") {
+      // ひとこと、書いてもらう
+      $("hyTitle").textContent = O.kakuTitle;
+      grid.innerHTML = "";
+      grid.classList.add("kaku");
+      const ta = document.createElement("textarea");
+      ta.maxLength = O.kakuMax; ta.rows = 2; ta.setAttribute("aria-label", O.kakuTitle);
+      const kazu = document.createElement("div"); kazu.className = "kaku-kazu";
+      const note = document.createElement("p"); note.textContent = O.kakuNote;
+      const kazoeru = function () { kazu.textContent = ta.value.length + " / " + O.kakuMax + " 字"; };
+      ta.addEventListener("input", kazoeru);
+      ta.addEventListener("click", function (e) { e.stopPropagation(); });
+      kazoeru();
+      grid.append(ta, kazu, note);
+      $("hyou").hidden = false;
+      scene.classList.add("hyou-on");
+      await speak(O.kakuAsk);
+      const k = await choose([{ label: O.kakuOk, v: "ok", cls: "yes" }, { label: O.kakuNashi, v: "nashi", cls: "quiet" }], "two");
+      S.kotoba = k.v === "ok" ? ta.value.replace(/\s+/g, " ").trim().slice(0, O.kakuMax) : "";
+      hideHyou();
+      grid.classList.remove("kaku");
+      grid.innerHTML = "";
+      await say(O.kakuGo, "soft");
+    } else if (c.v === "heiwa") await say(O.heiwaGo, "soft");
+    else await say(O.typeGo, "soft");
+    if (!okuruOn()) { await manabuBamen(); return; }
+    // 送ってよいか、聞く
+    await say(O.kiku.slice(0, -1), "soft");
+    const okuruKotoba = TU.okuruKotoba && S.kotoba;
+    $("hyTitle").textContent = O.kikuTitle;
+    grid.innerHTML = "";
+    grid.classList.add("okuri-chui");
+    O.kikuNote.replace("〈言葉〉", okuruKotoba ? "と、書いた言葉「" + S.kotoba + "」" : "").split("\n").forEach(function (gyou) {
+      const p = document.createElement("p");
+      const k = gyou.indexOf("：");
+      if (k > 0) { const b = document.createElement("b"); b.textContent = gyou.slice(0, k); p.append(b, gyou.slice(k + 1)); p.className = "koumoku"; }
+      else p.textContent = gyou;
+      grid.append(p);
+    });
+    $("hyou").hidden = false;
+    scene.classList.add("hyou-on");
+    await speak(O.kiku[O.kiku.length - 1], "soft");
+    const a = await choose([{ label: O.kikuHai, v: "hai" }, { label: O.kikuIie, v: "iie" }], "two");
+    hideHyou();
+    grid.classList.remove("okuri-chui");
+    grid.innerHTML = "";
+    rec("送ってよいか", a.v);
+    if (a.v === "hai") { okuruKiroku(!!okuruKotoba); await say(O.haiGo, "soft"); }
+    else await say(O.iieGo, "soft");
+    await manabuBamen();
+  }
+  // 学ぶ場面: 教えてもらったあと、夜ふけに本を読むなつめ君の絵を、部屋の上に出す。結果に移るまで、出したまま
+  let manabuE = null; // 学ぶ絵（「はじめる」を押してから読みこむ）
+  async function manabuBamen() {
+    const O = D.oshieru;
+    if (!O.manabu || !O.manabu.length) return;
+    if (manabuE && manabuE.complete && manabuE.naturalWidth) {
+      scene.dataset.face = "";
+      $("manabu").style.backgroundImage = "url(\"" + O.manabuImg + "\")";
+      scene.classList.add("manabu-on");
+      await beat(1600);
+    }
+    await say(O.manabu, "soft");
+  }
+  // 送る。1回だけ。届いたかどうかは、こちらでは分からない（どちらでも、ゲームは同じように進む）
+  // 送るもの: 版、的中の数、押したボタンの番号（はじめの札＝年代・性別・体型は、入れない）、読んだ体質、言い当ての答え、教えてくれた1枚、書いた言葉
+  function okuruKiroku(kotobaMo) {
+    const K = TU.okuriKou || {};
+    if (!TU.okuru || !TU.okuriSaki) return;
+    const marks = S.marks, hit = marks.filter(function (m) { return m === "hit"; }).length, some = marks.filter(function (m) { return m === "some"; }).length;
+    const yonda = D.types[top()] ? D.types[top()].term : "";
+    const oshieta = D.types[S.oshieta] ? D.types[S.oshieta].term : S.oshieta === "heiwa" ? "こまっていない" : "この中にない";
+    const v = {
+      tekichu: String(marks.length ? Math.round((hit + 0.5 * some) / marks.length * 100) : 0),
+      yonda: yonda,
+      oshieta: oshieta,
+      kotoba: kotobaMo ? S.kotoba : "",
+      kiroku: JSON.stringify({ han: D.han, osu: LOG.filter(function (e) { return e.k !== "p"; }), ate: S.bodyMarks, yomu: YOMERU })
+    };
+    const body = new URLSearchParams();
+    Object.keys(v).forEach(function (k) { if (K[k] && v[k] !== "") body.append(K[k], v[k]); });
+    try { fetch(TU.okuriSaki, { method: "POST", mode: "no-cors", body: body }).catch(function () {}); } catch (err) { /* 送れなくても、止めない */ }
+  }
 
   async function questions(st, pick) {
     if (st.mae) { fx(null); await sayShort(st.mae, "soft", 500); }
@@ -1593,9 +1738,19 @@
     S.phase = "kekka";
     S.times.end = performance.now();
     renderDots($("resDots"), S.marks, S.marks.length);
-    $("resKicker").textContent = lost ? "今夜は、占い師の負け" : "今夜の見立て";
-    $("potCard").hidden = lost;
-    $("actCard").hidden = lost;
+    const O = D.oshieru, osTY = lost ? D.types[S.oshieta] : null;
+    const oshieta = lost && !!S.oshieta && S.oshieta !== "iwanai"; // 外したけれど、教えてもらった
+    $("resKicker").textContent = lost ? (oshieta ? O.kicker : O.kickerNashi) : "今夜の見立て";
+    $("potCard").hidden = lost && !oshieta;
+    $("actCard").hidden = lost && !(osTY || S.oshieta === "heiwa");
+    $("potCard").querySelector(".label").textContent = oshieta ? O.label : "あなたの体は";
+    if (oshieta) {
+      $("potArt").innerHTML = "";
+      $("nayamiLine").textContent = "";
+      if (osTY) { $("potName").textContent = osTY.na.replace(/｜/g, ""); $("potTerm").textContent = "中医学のことばでは「" + osTY.term + "」"; $("actText").textContent = osTY.fallback; }
+      else if (S.oshieta === "heiwa") { $("potName").textContent = O.heiwa.na.replace(/｜/g, ""); $("potTerm").textContent = "今夜は、かたよりが見えませんでした"; $("actText").textContent = O.heiwaAct; }
+      else { $("potName").textContent = O.naiNa; $("potTerm").textContent = S.kotoba ? "「" + S.kotoba + "」" : ""; }
+    }
     if (!lost) {
       const TY = D.types[S.type];
       // 中医学のことばで明かした体質（shou）は、鍋の絵と名前を出さない
@@ -1616,7 +1771,7 @@
     $("ittaLabel").textContent = D.ittaLabel || "";
     $("ittaCard").hidden = lost || !(S.itta || []).length;
     $("revealText").textContent = lost
-      ? "ひとつの型におさまらない体もあります。当たらなかったことも、手がかりのひとつです。"
+      ? (oshieta ? O.reveal : O.revealNashi)
       : D.taneClose;
     $("result").hidden = false;
     $("result").scrollTop = 0;
@@ -1634,11 +1789,14 @@
   scene.addEventListener("click", tap);
   document.addEventListener("keydown", function (e) {
     if (e.code === "Space" || e.code === "Enter") {
-      if (document.activeElement && document.activeElement.tagName === "BUTTON") return;
+      if (document.activeElement && /^(BUTTON|TEXTAREA|INPUT)$/.test(document.activeElement.tagName)) return;
       e.preventDefault();
       tap();
     }
   });
+
+  // 送る仕組みが入っているときは、「どこにも送られず」の注意書きを、本当のことに入れかえる（2026-12-11）
+  if (TU.okuru && TU.okuriSaki) document.querySelectorAll(".cover-note").forEach(function (p) { p.textContent = p.textContent.replace("答えた内容は、どこにも送られず、保存もされません。", "答えた内容は、聞かれて「いいよ」と答えたときだけ、名前なしで送られます。"); });
 
   $("startBtn").addEventListener("click", function () {
     SND.init();
@@ -1709,7 +1867,7 @@
   function okTerm() { const TY = D.types[S.type]; return TY.na ? "中医学のことばでは「" + TY.term + "」" : ""; }
   // 送る文（リンクは入れない。体のしるしや悩みは、入れない）
   function okBun() {
-    if (S.lost) return ["「なつめ君の漢方占い」で、占い師に勝った。", "的中 " + S.rate + "%。なつめ君は、今夜の負けをみとめた。", "あなたの体は、当てられるかな。"];
+    if (S.lost) return ["「なつめ君の漢方占い」で、なつめ君に、ひとつ教えた。", "的中 " + S.rate + "%。なつめ君は、今夜、読みきれなかった。", "あなたの体は、当てられるかな。"];
     return ["「なつめ君の漢方占い」で、書いていない体のことを言い当てられた。",
       "的中 " + S.rate + "%。" + (okNamaeOn() ? "私は「" + okNa() + "」らしい。" : "体のことは、ないしょ。"),
       "あなたも、占ってもらって。"];
@@ -1753,7 +1911,7 @@
       };
       x.shadowColor = "rgba(0,0,0,0.85)"; x.shadowBlur = 14;
       ji("なつめ君の漢方占い", 108, 46, 700, "#e6cf9a", MIN, 10);
-      ji(S.lost ? "今夜は、占い師の負け" : "今夜の見立て", 968, 38, 700, "#e6cf9a", MIN, 10);
+      ji(S.lost ? D.oshieru.kicker : "今夜の見立て", 968, 38, 700, "#e6cf9a", MIN, 10);
       // 的中の数（数字・%・「的中」を、ひとまとまりで、まん中に）
       const parts = [[String(S.rate), 800, 168, 0], ["%", 800, 66, 6], ["的中", 700, 50, 26]];
       sp(0); x.textAlign = "left";
@@ -1763,8 +1921,8 @@
       x.shadowColor = "rgba(255,170,70,0.55)"; x.shadowBlur = 30; x.fillStyle = "#ffe2a6";
       parts.forEach(function (q) { x.font = q[1] + " " + q[2] + "px " + MIN; px0 += q[3]; x.fillText(q[0], px0, 1122); px0 += q[4]; });
       x.shadowColor = "rgba(0,0,0,0.85)"; x.shadowBlur = 12;
-      ji(S.lost ? "なつめ君に、勝ちました" : okNamaeOn() ? okNa() : "体のことは、ないしょ", 1204, 62, 800, "#fff3d8", MIN, 2);
-      ji(S.lost ? "ひとつの型に、おさまらない体" : okNamaeOn() ? okTerm() : "書いていないことを、言い当てられました", 1256, 34, 500, "#d9cdb6", MIN, 1);
+      ji(S.lost ? "なつめ君に、ひとつ教えました" : okNamaeOn() ? okNa() : "体のことは、ないしょ", 1204, 62, 800, "#fff3d8", MIN, 2);
+      ji(S.lost ? "今夜、なつめ君は、読みきれなかった" : okNamaeOn() ? okTerm() : "書いていないことを、言い当てられました", 1256, 34, 500, "#d9cdb6", MIN, 1);
       x.shadowBlur = 0;
       ji("体質を楽しく知るための占いです。診断ではありません。", 1300, 25, 400, "#a8997f", GO, 0);
       return new Promise(function (ok, ng) { c.toBlob(function (b) { b ? ok(b) : ng(new Error("toBlob")); }, "image/jpeg", 0.9); });
