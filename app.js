@@ -495,6 +495,7 @@
 
   function reset() {
     LOG = []; YOMERU = [];
+    delete scene.dataset.sumi;
     S = {
       scores: ORDER.reduce(function (o, t) { o[t] = 0; return o; }, {}),
       profile: {}, shita: {}, phase: "", done: false,
@@ -1429,6 +1430,41 @@
         { const last = LOG[LOG.length - 1], mae = LOG[LOG.length - 2], keys = on.map(function (m) { return m.key; });
           if (last && last.k === "c" && !(mae && mae.k === "i")) LOG.splice(LOG.length - 1, 0, { k: "i", on: keys });
           else if (mae && mae.k === "i") mae.on = keys; }
+        // 2026-12-12: 何も押さなかった人には、ワンクッション。「こまっていることが、あまりないですか」と聞く（水晶が、くもらない）
+        if (!on.length && k === 0 && M.heiwaKiku) {
+          hideHyou();
+          grid.classList.remove("erabu", "kyuu");
+          rec("まぜた一覧", "何も押さなかった");
+          fx(null);
+          const maeClear = scene.style.getPropertyValue("--clear");
+          setClear(1); // 水晶を、すみきらせる。輪と光の粒で、気づいてもらう
+          scene.dataset.sumi = "1.25"; // 生きた絵の水晶（ikita.js）を、明るく、すきとおらせる
+          pulse(); sparks(10);
+          await beat(500);
+          await say(M.heiwaKiku.slice(0, -1), "soft");
+          await speak(M.heiwaKiku[M.heiwaKiku.length - 1], "soft");
+          const h = await choose([{ label: M.heiwaHai, v: "hai" }, { label: M.heiwaIie, v: "iie" }], "two");
+          rec("かたよりなし", h.v);
+          if (h.v === "hai") {
+            // とくべつな演出: ふだんは、ここで水晶がくもって鍋が見える。この人だけ、もう一度のぞいても、すみきったまま、光る
+            S.heiwa = true; S.oshieta = "heiwa";
+            await speak(M.heiwaNozoku, "soft"); await pause();
+            fx("think");
+            await speak("……", "think");
+            await beat(1100);
+            scene.classList.remove("think");
+            fx(null);
+            scene.dataset.sumi = "1.7";
+            pulse(); sparks(18); SND.reveal();
+            await beat(500);
+            pulse();
+            await say(M.heiwaGo, "soft");
+            return "lose";
+          }
+          scene.style.setProperty("--clear", maeClear);
+          delete scene.dataset.sumi;
+          await say(M.heiwaIieGo, "soft");
+        }
         const kazu = {};
         on.forEach(function (m) { kazu[m.t] = (kazu[m.t] || 0) + 1; });
         // いちばん多い体質。同じ数なら、問いと舌の点が高いほう（kumi は、点の高い順）
@@ -1740,10 +1776,12 @@
     renderDots($("resDots"), S.marks, S.marks.length);
     const O = D.oshieru, osTY = lost ? D.types[S.oshieta] : null;
     const oshieta = lost && !!S.oshieta && S.oshieta !== "iwanai"; // 外したけれど、教えてもらった
-    $("resKicker").textContent = lost ? (oshieta ? O.kicker : O.kickerNashi) : "今夜の見立て";
+    $("resKicker").textContent = S.heiwa ? O.heiwaKicker : lost ? (oshieta ? O.kicker : O.kickerNashi) : "今夜の見立て";
+    document.querySelector("#result .rate").hidden = !!S.heiwa; // 水晶がくもらなかった人には、的中の数字を出さない（当てにいっていないので）
+    $("resDots").hidden = !!S.heiwa;
     $("potCard").hidden = lost && !oshieta;
     $("actCard").hidden = lost && !(osTY || S.oshieta === "heiwa");
-    $("potCard").querySelector(".label").textContent = oshieta ? O.label : "あなたの体は";
+    $("potCard").querySelector(".label").textContent = S.heiwa ? O.heiwaLabel : oshieta ? O.label : "あなたの体は";
     if (oshieta) {
       $("potArt").innerHTML = "";
       $("nayamiLine").textContent = "";
@@ -1771,7 +1809,7 @@
     $("ittaLabel").textContent = D.ittaLabel || "";
     $("ittaCard").hidden = lost || !(S.itta || []).length;
     $("revealText").textContent = lost
-      ? (oshieta ? O.reveal : O.revealNashi)
+      ? (S.heiwa ? O.heiwaReveal : oshieta ? O.reveal : O.revealNashi)
       : D.taneClose;
     $("result").hidden = false;
     $("result").scrollTop = 0;
@@ -1858,6 +1896,7 @@
     let ari = false;
     for (let k = 0; k <= 2 * N; k++) if (Math.round(k / (2 * N) * 100) === S.rate) ari = true;
     if (!ari) return "";
+    if (S.heiwa) return ""; // 送る用の絵は、まだない。ゲームの入り口のリンクにする
     if (S.lost) return S.rate < 50 ? "make-" + S.rate : "";
     if (!okNamaeOn()) return "naisho-" + S.rate;
     return D.types[S.type] ? S.type + "-" + S.rate : "";
@@ -1867,6 +1906,7 @@
   function okTerm() { const TY = D.types[S.type]; return TY.na ? "中医学のことばでは「" + TY.term + "」" : ""; }
   // 送る文（リンクは入れない。体のしるしや悩みは、入れない）
   function okBun() {
+    if (S.heiwa) return D.oshieru.heiwaBun;
     if (S.lost) return ["「なつめ君の漢方占い」で、なつめ君に、ひとつ教えた。", "的中 " + S.rate + "%。なつめ君は、今夜、読みきれなかった。", "あなたの体は、当てられるかな。"];
     return ["「なつめ君の漢方占い」で、書いていない体のことを言い当てられた。",
       "的中 " + S.rate + "%。" + (okNamaeOn() ? "私は「" + okNa() + "」らしい。" : "体のことは、ないしょ。"),
@@ -1877,10 +1917,10 @@
   // 札の絵（たて長 1080×1350）。当たり: 笑顔 / 名前をのせない: ないしょ / 占い師の負け: 照れる
   function okE() {
     const W = 1080, H = 1350;
-    const kao = S.lost ? "hazure" : okNamaeOn() ? "atari" : "naisho";
+    const kao = S.heiwa ? "atari" : S.lost ? "hazure" : okNamaeOn() ? "atari" : "naisho";
     const MIN = '"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif';
     const GO = '"Zen Kaku Gothic New", "Hiragino Sans", "Meiryo", sans-serif';
-    const moji = "なつめ君の漢方占い今夜見立て的中0123456789%";
+    const moji = "なつめ君の漢方占い今夜見立て的中0123456789%水晶がくもりませんでしたのないとにこっかよえ";
     const font = document.fonts && document.fonts.load
       ? Promise.all([document.fonts.load('800 100px "Shippori Mincho"', moji), document.fonts.load('700 100px "Shippori Mincho"', moji)]).catch(function () { return null; })
       : Promise.resolve(null);
@@ -1911,7 +1951,17 @@
       };
       x.shadowColor = "rgba(0,0,0,0.85)"; x.shadowBlur = 14;
       ji("なつめ君の漢方占い", 108, 46, 700, "#e6cf9a", MIN, 10);
-      ji(S.lost ? D.oshieru.kicker : "今夜の見立て", 968, 38, 700, "#e6cf9a", MIN, 10);
+      ji(S.heiwa ? D.oshieru.heiwaKicker : S.lost ? D.oshieru.kicker : "今夜の見立て", 968, 38, 700, "#e6cf9a", MIN, 10);
+      if (S.heiwa) { // 水晶がくもらなかった人: 的中の数字は出さない
+        x.shadowColor = "rgba(255,170,70,0.55)"; x.shadowBlur = 30;
+        ji(D.oshieru.heiwaE, 1112, 104, 800, "#ffe2a6", MIN, 8);
+        x.shadowColor = "rgba(0,0,0,0.85)"; x.shadowBlur = 12;
+        ji(D.oshieru.heiwa.na.replace(/｜/g, ""), 1204, 62, 800, "#fff3d8", MIN, 2);
+        ji("今夜は、かたよりが見えませんでした", 1256, 34, 500, "#d9cdb6", MIN, 1);
+        x.shadowBlur = 0;
+        ji("体質を楽しく知るための占いです。診断ではありません。", 1300, 25, 400, "#a8997f", GO, 0);
+        return new Promise(function (ok, ng) { c.toBlob(function (b) { b ? ok(b) : ng(new Error("toBlob")); }, "image/jpeg", 0.9); });
+      }
       // 的中の数（数字・%・「的中」を、ひとまとまりで、まん中に）
       const parts = [[String(S.rate), 800, 168, 0], ["%", 800, 66, 6], ["的中", 700, 50, 26]];
       sp(0); x.textAlign = "left";

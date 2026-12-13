@@ -344,6 +344,7 @@
     g1.uniform1f(u1("onHana"), 1); g1.uniform1f(u1("onHi"), 1); g1.uniform1f(u1("tsuya"), 1);
     g1.uniform1f(u1("bri"), 1); // 明るさは、ゲームの CSS（.bg の filter）にまかせる
     const u2 = prog(g2, FS_TAMA); g2.uniform1i(u2("mask"), 0); g2.uniform1f(u2("sumi"), TUNE.sumi);
+    let sumiNow = TUNE.sumi; // 水晶の澄みぐあい。app.js が scene の data-sumi に数字を書くと、そこへ、ゆっくり近づく（2026-12-12。水晶が、くもらない人）
     const u3 = prog(g3, FS_HITO); g3.uniform1i(u3("img"), 0); g3.uniform1i(u3("fuku"), 1);
     g3.uniform4f(u3("yure"), 0, TUNE.sodeYure, TUNE.susoYure, TUNE.koshiYure); g3.uniform1f(u3("miru"), MIRU);
     g3.uniform4f(u3("karada"), 0, 0, 0, TUNE.hikari); g3.uniform1f(u3("kage"), TUNE.kage); g3.uniform1f(u3("tsuya"), 1);
@@ -440,6 +441,7 @@
           if (!deruN && frames > 2) deruN = ima; if (deru(hito, deruN, ima)) scene.classList.add("ikita-k");
           }
           g2.uniform1f(u2("t"), move); g2.uniform2f(u2("ptr"), cur[0], cur[1]);
+          { const to = parseFloat(scene.dataset.sumi); sumiNow += ((to > 0 ? to : TUNE.sumi) - sumiNow) * 0.03; g2.uniform1f(u2("sumi"), sumiNow); }
           g2.clearColor(0, 0, 0, 0); g2.clear(g2.COLOR_BUFFER_BIT); g2.drawArrays(g2.TRIANGLE_STRIP, 0, 4);
           scene.classList.add("ikita-t"); if (!deruN && frames > 2) deruN = ima; deru(tama, deruN, ima);
         }
