@@ -1659,7 +1659,8 @@
       grid.innerHTML = "";
       grid.classList.add("kaku");
       const ta = document.createElement("textarea");
-      ta.maxLength = O.kakuMax; ta.rows = 2; ta.setAttribute("aria-label", O.kakuTitle);
+      ta.maxLength = O.kakuMax; ta.rows = 2; ta.setAttribute("data-clarity-mask", "true"); // 書いた言葉は、画面の記録に入れない
+        ta.setAttribute("aria-label", O.kakuTitle);
       const kazu = document.createElement("div"); kazu.className = "kaku-kazu";
       const note = document.createElement("p"); note.textContent = O.kakuNote;
       const kazoeru = function () { kazu.textContent = ta.value.length + " / " + O.kakuMax + " 字"; };
@@ -1836,7 +1837,25 @@
   // 送る仕組みが入っているときは、「どこにも送られず」の注意書きを、本当のことに入れかえる（2026-12-11）
   if (TU.okuru && TU.okuriSaki) document.querySelectorAll(".cover-note").forEach(function (p) { p.textContent = p.textContent.replace("答えた内容は、どこにも送られず、保存もされません。", "答えた内容は、聞かれて「いいよ」と答えたときだけ、名前なしで送られます。"); });
 
+  // 画面の動きの記録（Microsoft Clarity。2026-12-17）。番号（tune.clarityId）が入っているときだけ、表紙にことわりを出す。
+  // しるしが入っている人だけ、はじめるボタンを押したときに、記録の道具を読みこむ。しるしを外した人は、何も読みこまない
+  const kirokuOn = !!TU.clarityId || q.has("kirokutest"); // ?kirokutest は確かめる用。ことわりは出るが、番号が空なら、何も読みこまない
+  if (kirokuOn) {
+    $("kirokuKiri").hidden = false;
+    $("kirokuOk").checked = !!TU.kirokuHajime;
+    const kirokuBun = "はじめに記録のしるしを入れた人は、画面の動きが、名前なしで記録されます。";
+    document.querySelectorAll(".cover-note").forEach(function (p) { p.textContent = p.textContent.replace("名前なしで送られます。", "名前なしで送られます。" + kirokuBun).replace("答えた内容は、どこにも送られず、保存もされません。", kirokuBun); });
+  }
+  function kirokuHajimeru() {
+    if (!TU.clarityId || !$("kirokuOk").checked || window.clarity) return;
+    window.clarity = function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
+    const s = document.createElement("script");
+    s.async = true; s.src = "https://www.clarity.ms/tag/" + encodeURIComponent(TU.clarityId);
+    document.head.append(s);
+  }
+
   $("startBtn").addEventListener("click", function () {
+    kirokuHajimeru();
     SND.init();
     $("cover").hidden = true;
     loadKao();

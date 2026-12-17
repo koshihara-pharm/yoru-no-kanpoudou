@@ -33,6 +33,9 @@ suishoJi: false,     // 名前を明かすとき、水晶の中に体質の名�
     okuriSaki: "https://docs.google.com/forms/d/e/1FAIpQLSd2KBQZhKvgaC44n-rOU0N9jVlqTO0hUZzmMAWRVcEZEOUq3A/formResponse",       // 受け口の場所（Google フォームの formResponse）。空なら、聞かないし、送らない
     okuriKou: { tekichu: "entry.386253790", yonda: "entry.1708756985", oshieta: "entry.55140226", kotoba: "entry.360524161", kiroku: "entry.735039807" }, // フォームの項目の印（entry.◯◯）。空の項目は、送らない
     okuruKotoba: true,   // 「この中に、ない」の人が書いた言葉を、送るか
+    // 画面の動きの記録（Microsoft Clarity。2026-12-17）。表紙でことわって、しるしが入っている人だけ、はじめるボタンを押したときから記録する。空なら、ことわりも出ないし、何も送らない
+    clarityId: "zud9nj91cb",      // Clarity のプロジェクトの番号（10文字ほどの英数字）
+    kirokuHajime: true,  // 表紙のしるしを、はじめから入れておくか。false にすると、自分で入れた人だけ記録する
     makeMiman: 1,        // 体の当て（当たり1、ときどき0.5）の合計がこれより少ないと、負けを認めて終わる
     hyou: false,         // 名前を明かしたあと、2枚の表（体の特徴・起きやすい不調）を見せるか。2026-11-27 から、見せない（言い当てたことの札1枚にした）
     taneKazu: 2,         // 種明かしで取りあげる場面の数
