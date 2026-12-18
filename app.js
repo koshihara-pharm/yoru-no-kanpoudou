@@ -42,6 +42,20 @@
     Object.keys(S.scores).forEach(function (t) { ten[D.types[t].term.replace(/（.*/, "")] = Math.round(S.scores[t] * 10) / 10; });
     window.URANAI_KIROKU.push({ nani: nani, moji: moji, ten: ten });
   }
+  // 画面の動きの記録（Clarity）につける、しるし（2026-12-18）。選んだ答えと、読んだ体質を、ここにためて、終わりの画面で、まとめてつける。
+  // 戻るボタンでやりなおしても、さいごの答えだけが残る（S は、やりなおすたびに作りなおすので）。表紙のしるしを外した人の分は、どこにも送らない
+  function shirushi(k, v) { (S.tag = S.tag || {})[k] = v; }
+  function shirushiOkuru(lost) {
+    const t = S.tag || {}, mijikai = function (x) { return String(x).replace(/（.*/, ""); };
+    t.han = String(D.han || "");
+    t.kekka = S.heiwa ? "かたよりなし" : lost ? "外れ" : "当たり";
+    t.taishitsu = S.heiwa ? "かたよりなし" : lost ? "決まらなかった" : D.types[S.type] ? mijikai(D.types[S.type].term) : "";
+    if (!S.heiwa) t.tekichu = String(S.rate);
+    if (lost && S.oshieta) t.oshieta = D.types[S.oshieta] ? mijikai(D.types[S.oshieta].term) : S.oshieta === "heiwa" ? "こまっていない" : S.oshieta === "iwanai" ? "言いたくない" : "この中にない";
+    window.URANAI_SHIRUSHI = t; // このページの中で、確かめるため。これだけでは、どこにも送らない
+    if (typeof window.clarity !== "function") return; // 記録の道具が動いていない（しるしを外した、番号が空）ときは、何もしない
+    Object.keys(t).forEach(function (k) { if (t[k] !== "" && !(Array.isArray(t[k]) && !t[k].length)) window.clarity("set", k, t[k]); });
+  }
   const CALM = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); // 光やゆれを弱める
   const sleep = function (ms) { return new Promise(function (r) { setTimeout(r, FAST ? 0 : ms); }); };
 
@@ -1189,6 +1203,7 @@
           addW(c.o.w);
           S.shita[row.id] = c.o.v;
           rec("舌", row.label + ": " + c.o.label);
+          shirushi("shita_" + row.label, c.o.label);
           // 種明かしで取りあげられるように、場面の答えと同じ形で覚えておく
           if (c.o.tell) S.answers.push({ sc: { name: row.name, eye: c.o.eye || row.eye, shita: true }, o: c.o });
         }
@@ -1332,6 +1347,7 @@
         pulse();
         SND.answer(S.asked);
         rec("問い", q.name + ": " + os.map(function (o) { return o.label; }).join("・"));
+        shirushi("toi_" + q.name, os.map(function (o) { return o.label; }));
         await sleep(160);
       }
     },
@@ -1770,6 +1786,7 @@
     const some = S.marks.filter(function (m) { return m === "some"; }).length;
     S.rate = S.marks.length ? Math.round((hit + 0.5 * some) / S.marks.length * 100) : 0;
     S.lost = lost;
+    shirushiOkuru(lost);
     S.done = true;
     replayOwari();
     S.phase = "kekka";
@@ -1843,7 +1860,7 @@
   if (kirokuOn) {
     $("kirokuKiri").hidden = false;
     $("kirokuOk").checked = !!TU.kirokuHajime;
-    const kirokuBun = "はじめに記録のしるしを入れた人は、画面の動きが、名前なしで記録されます。";
+    const kirokuBun = "はじめに記録のしるしを入れた人は、画面の動きと、選んだ答え、占いの結果が、名前なしで記録されます。";
     document.querySelectorAll(".cover-note").forEach(function (p) { p.textContent = p.textContent.replace("名前なしで送られます。", "名前なしで送られます。" + kirokuBun).replace("答えた内容は、どこにも送られず、保存もされません。", kirokuBun); });
   }
   function kirokuHajimeru() {
