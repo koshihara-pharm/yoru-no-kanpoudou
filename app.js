@@ -45,6 +45,12 @@
   // 画面の動きの記録（Clarity）につける、しるし（2026-12-18）。選んだ答えと、読んだ体質を、ここにためて、終わりの画面で、まとめてつける。
   // 戻るボタンでやりなおしても、さいごの答えだけが残る（S は、やりなおすたびに作りなおすので）。表紙のしるしを外した人の分は、どこにも送らない
   function shirushi(k, v) { (S.tag = S.tag || {})[k] = v; }
+  let SHIRUSHI_MAE = "";
+  function formOkuru(v) {
+    const K = TU.okuriKou || {}, body = new URLSearchParams();
+    Object.keys(v).forEach(function (k) { if (K[k] && v[k] !== "") body.append(K[k], v[k]); });
+    try { fetch(TU.okuriSaki, { method: "POST", mode: "no-cors", body: body }).catch(function () {}); } catch (err) { /* 送れなくても、止めない */ }
+  }
   function shirushiOkuru(lost) {
     const t = S.tag || {}, mijikai = function (x) { return String(x).replace(/（.*/, ""); };
     t.han = String(D.han || "");
@@ -52,7 +58,15 @@
     t.taishitsu = S.heiwa ? "かたよりなし" : lost ? "決まらなかった" : D.types[S.type] ? mijikai(D.types[S.type].term) : "";
     if (!S.heiwa) t.tekichu = String(S.rate);
     if (lost && S.oshieta) t.oshieta = D.types[S.oshieta] ? mijikai(D.types[S.oshieta].term) : S.oshieta === "heiwa" ? "こまっていない" : S.oshieta === "iwanai" ? "言いたくない" : "この中にない";
+    if (q.get("tameshi")) t.tameshi = q.get("tameshi"); // 確かめる用。?tameshi=◯◯ で開くと、試しの分だと見分けられる
     window.URANAI_SHIRUSHI = t; // このページの中で、確かめるため。これだけでは、どこにも送らない
+    // Google フォームにも、1人につき1行送る（2026-12-18）。表紙のしるしを入れたまま始めた人だけ。外れて「使っていいよ」と答えた人は、そこでもう送っているので、送らない
+    // 送るもの: 的中の割合、読んだ体質、教えてくれた1枚、しるしのまとめ。自分で書いた言葉と、はじめの札（年代・性別・体型）は、入れない
+    const sig = JSON.stringify(t);
+    if (TU.clarityId && TU.okuriSaki && $("kirokuOk").checked && !S.okutta && sig !== SHIRUSHI_MAE) {
+      SHIRUSHI_MAE = sig; // 同じ中身を、2度は送らない
+      formOkuru({ tekichu: t.tekichu || "", yonda: t.taishitsu, oshieta: t.oshieta || "", kotoba: "", kiroku: JSON.stringify({ han: D.han, tag: t }) });
+    }
     if (typeof window.clarity !== "function") return; // 記録の道具が動いていない（しるしを外した、番号が空）ときは、何もしない
     Object.keys(t).forEach(function (k) { if (t[k] !== "" && !(Array.isArray(t[k]) && !t[k].length)) window.clarity("set", k, t[k]); });
   }
@@ -1747,11 +1761,10 @@
       yonda: yonda,
       oshieta: oshieta,
       kotoba: kotobaMo ? S.kotoba : "",
-      kiroku: JSON.stringify({ han: D.han, osu: LOG.filter(function (e) { return e.k !== "p"; }), ate: S.bodyMarks, yomu: YOMERU })
+      kiroku: JSON.stringify({ han: D.han, osu: LOG.filter(function (e) { return e.k !== "p"; }), ate: S.bodyMarks, yomu: YOMERU, tag: S.tag || {} })
     };
-    const body = new URLSearchParams();
-    Object.keys(v).forEach(function (k) { if (K[k] && v[k] !== "") body.append(K[k], v[k]); });
-    try { fetch(TU.okuriSaki, { method: "POST", mode: "no-cors", body: body }).catch(function () {}); } catch (err) { /* 送れなくても、止めない */ }
+    S.okutta = true; // 終わりの画面で、もう1行送らないように
+    formOkuru(v);
   }
 
   async function questions(st, pick) {
