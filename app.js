@@ -349,6 +349,7 @@
           NAT("answered");
           logPush({ k: "c", i: options.indexOf(o) });
           yomu(o.label);
+          if (o.tap) o.tap(); // 押したその場で動かすもの（スマホの共有の画面は、押したその場でないと開けない）
           res(o);
         });
         box.append(b);
@@ -1322,6 +1323,7 @@
       await speak(K.ask, "soft");
       const c = await choose([{ label: K.yes, cls: "yes", v: "yes" }, { label: K.no, cls: "quiet", v: "no" }]);
       if (c.v === "no") { await sayShort(K.noLine, "soft"); return; }
+      S.kanpouMita = true; // 「だれかに送る」の画面に、漢方の名前の札（自分用）を保存するボタンを出す
       $("hyTitle").textContent = ire(K.title);
       const grid = $("hyGrid");
       grid.innerHTML = "";
@@ -1340,7 +1342,19 @@
       $("hyou").hidden = false;
       scene.classList.add("hyou-on");
       SND.pop();
+      kpKoushin(); // 保存する札を、話しているあいだに作っておく（押したその場で保存できるように）
       await say([ire(K.lead)].concat(K.ato.map(ire)), "soft");
+      // 2026-12-22: 札が出ているその場で、保存できるようにした（送る画面のいちばん下のボタンは、スマホでは下にずらさないと見えなかった）
+      if (K.hozonAsk) {
+        await speak(K.hozonAsk, "soft");
+        let kekka = null;
+        const h = await choose([{ label: K.hozonYes, cls: "yes", v: "hozon", tap: function () { kekka = eHozon(KP.blob, KP.url, "natsume-kanpou.jpg"); } }, { label: K.hozonNo, cls: "quiet", v: "no" }]);
+        if (h.v === "hozon" && kekka) { // 「戻る」の早送りでは、tap は動かないので、保存しなおさない
+          if (kekka.mada) { if (KP.machi) await KP.machi; kekka = KP.blob ? { machi: eMiseru(KP.blob) } : null; } // 札がまだできていなかったときは、絵を出して、長押しで保存してもらう
+          if (kekka && kekka.machi) await kekka.machi; // 共有の画面や、絵を出した画面を、とじるまで待つ
+          if (kekka && kekka.dl) await sayShort(K.hozonDone, "soft");
+        }
+      }
       hideHyou();
       grid.classList.remove("kusuri");
     },
@@ -2058,10 +2072,102 @@
     };
     return navigator.clipboard && navigator.clipboard.writeText ? navigator.clipboard.writeText(t).then(function () { return true; }, yobi) : Promise.resolve(yobi());
   }
-  function okHozon() {
-    if (!OK.blob) return false;
+  // 漢方薬の名前の札（自分用。2026-12-21、FB #11）。漢方の名前を「知りたい」と答えた人にだけ作る。
+  // 送る札（SNS 用）には、薬の名前を入れない（人に見せる絵で、薬をすすめる広告のように見えないように）。この札は、この端末に保存するだけ
+  const KP = { blob: null, url: "", ban: 0, machi: null };
+  function kpAri() { const TY = D.types[S.type]; return !!(S.kanpouMita && !S.lost && D.kanpou && TY && TY.kanpou && TY.kanpou.length); }
+  function kpE() {
+    const W = 1080, H = 1350, K = D.kanpou, TY = D.types[S.type], list = TY.kanpou;
+    const shou = (TY.shou && TY.shou.ji) || TY.term;
+    const ire = function (t) { return t.replace(/〈SHOU〉/g, shou); };
+    const MIN = '"Shippori Mincho", "Yu Mincho", "Hiragino Mincho ProN", serif';
+    const GO = '"Zen Kaku Gothic New", "Hiragino Sans", "Meiryo", sans-serif';
+    const notes = (K.hozonNote || [K.note]).map(ire);
+    const moji = "なつめ君の漢方占い" + ire(K.title) + notes.join("") + list.map(function (k) { return k.na + k.yomi + k.hito; }).join("") + "（）";
+    const font = document.fonts && document.fonts.load
+      ? Promise.all([document.fonts.load('800 100px "Shippori Mincho"', moji), document.fonts.load('700 100px "Shippori Mincho"', moji),
+        document.fonts.load('400 30px "Zen Kaku Gothic New"', "体質を楽しく知るための占いです。診断ではありません。")]).catch(function () { return null; })
+      : Promise.resolve(null);
+    return Promise.all([okLoad("img/fuda/kami.jpg").catch(function () { return null; }), font]).then(function (r) {
+      const c = document.createElement("canvas"); c.width = W; c.height = H;
+      const x = c.getContext("2d");
+      // 紙（ゲームの札と同じ紙）
+      x.fillStyle = "#f3e9d4"; x.fillRect(0, 0, W, H);
+      const bg = r[0];
+      if (bg) { const k = Math.max(W / bg.width, H / bg.height), bw = bg.width * k, bh = bg.height * k; x.drawImage(bg, (W - bw) / 2, (H - bh) / 2, bw, bh); }
+      x.strokeStyle = "#b8402a"; x.lineWidth = 6; x.strokeRect(36, 36, W - 72, H - 72);
+      x.lineWidth = 2; x.strokeRect(52, 52, W - 104, H - 104);
+      const sp = function (px) { if ("letterSpacing" in x) x.letterSpacing = px + "px"; };
+      const ji = function (t, y, px, w, col, fam, aki, haba) {
+        let p = px;
+        x.textAlign = "center"; x.textBaseline = "alphabetic"; x.fillStyle = col; sp(aki || 0);
+        x.font = w + " " + p + "px " + fam;
+        while (p > 20 && x.measureText(t).width > (haba || W - 200)) { p -= 2; x.font = w + " " + p + "px " + fam; }
+        x.fillText(t, W / 2 + (aki || 0) / 2, y);
+      };
+      const sen = function (y, ten) {
+        x.save(); x.strokeStyle = "rgba(74,42,24,0.35)"; x.lineWidth = 2; if (ten) x.setLineDash([4, 8]);
+        x.beginPath(); x.moveTo(130, y); x.lineTo(W - 130, y); x.stroke(); x.restore();
+      };
+      ji("なつめ君の漢方占い", 140, 38, 700, "#7e2a1b", MIN, 10);
+      ji(ire(K.title), 236, 58, 800, "#1a120c", MIN, 3);
+      sen(290);
+      // 薬の名前（3つまで。4つ以上書いたときも、札に入る大きさにする）
+      const n = Math.min(list.length, 4), top = 330, bottom = 1060, h = (bottom - top) / n;
+      list.slice(0, n).forEach(function (k, i) {
+        const y = top + h * i, s = Math.min(1, h / 240);
+        ji(k.na, y + 105 * s, 84 * s, 800, "#7e2a1b", MIN, 10 * s);
+        ji("（" + k.yomi + "）", y + 155 * s, 32 * s, 700, "#5d4a35", MIN, 2);
+        ji(k.hito, y + 210 * s, 40 * s, 700, "#1a120c", MIN, 1);
+        if (i < n - 1) sen(y + h, true);
+      });
+      sen(bottom);
+      notes.forEach(function (t, i) { ji(t, 1125 + i * 54, 33, 700, "#5d4a35", MIN, 1); });
+      ji("体質を楽しく知るための占いです。診断ではありません。", 1262, 26, 400, "#7a6a55", GO, 0);
+      return new Promise(function (ok, ng) { c.toBlob(function (b) { b ? ok(b) : ng(new Error("toBlob")); }, "image/jpeg", 0.9); });
+    });
+  }
+  // 送る画面を開いたときに、前もって作っておく（押したその場で保存できるように）
+  function kpKoushin() {
+    const ban = ++KP.ban;
+    KP.blob = null;
+    KP.machi = kpE().then(function (b) {
+      if (ban !== KP.ban) return;
+      KP.blob = b;
+      if (KP.url) URL.revokeObjectURL(KP.url);
+      KP.url = URL.createObjectURL(b);
+    }).catch(function () { if (ban === KP.ban) $("okNote").textContent = "漢方の名前の札を、作れませんでした。"; });
+  }
+  // 絵を保存する（2026-12-22）。スマホでは、ダウンロードのしかたが、ブラウザによって効かない（ユーザーが iPhone で試して、保存できなかった）。
+  // そこで、スマホでは、共有の画面（「画像を保存」がある）を開く。共有の画面が使えないとき（https でないページ、アプリの中のブラウザなど）は、
+  // 絵を大きく出して、長押しで保存してもらう。パソコンは、ダウンロード。返すもの: { dl } / { machi: とじるまで待つ約束 } / { mada: 絵がまだ }
+  function eHozon(blob, url, na) {
+    if (!blob) return { mada: true };
+    if (okSumaho()) {
+      const f = new File([blob], na, { type: "image/jpeg" });
+      if (okFileOkureru(f)) return { machi: navigator.share({ files: [f] }).catch(function () { /* やめたときは何もしない */ }) };
+      return { machi: eMiseru(blob) };
+    }
     const a = document.createElement("a");
-    a.href = OK.url; a.download = "natsume-uranai.jpg";
+    a.href = url; a.download = na;
+    document.body.append(a); a.click(); a.remove();
+    return { dl: true };
+  }
+  // 絵を大きく出す（長押しで保存してもらう）。とじると、約束がかなう
+  function eMiseru(blob) {
+    return new Promise(function (ok) {
+      const el = $("eMiseru"), im = $("eMiseruImg");
+      const fr = new FileReader(); // 長押しの保存が、どのブラウザでも効くように、blob ではなく data の形で出す
+      fr.onload = function () { im.src = fr.result; el.hidden = false; };
+      fr.readAsDataURL(blob);
+      const tojiru = function (e) { if (e.target !== el && !e.target.closest("#eMiseruTojiru")) return; el.hidden = true; im.removeAttribute("src"); el.removeEventListener("click", tojiru); ok(); };
+      el.addEventListener("click", tojiru);
+    });
+  }
+  function okHozon(url, na) {
+    if (!(url ? KP.blob : OK.blob)) return false;
+    const a = document.createElement("a");
+    a.href = url || OK.url; a.download = na || "natsume-uranai.jpg";
     document.body.append(a); a.click(); a.remove();
     return true;
   }
@@ -2096,12 +2202,15 @@
         $("okNote").textContent = "絵を保存しました。Instagram を開いて、この絵をえらんで投稿してください。文は、コピーしてあります。";
       }
     },
-    hozon: function () { $("okNote").textContent = okHozon() ? "絵を保存しました。" : "絵を作っています。少し待って、もう一度押してください。"; },
+    hozon: function () { const k = eHozon(OK.blob, OK.url, "natsume-uranai.jpg"); $("okNote").textContent = k.mada ? "絵を作っています。少し待って、もう一度押してください。" : k.dl ? "絵を保存しました。" : ""; },
+    kanpou: function () { const k = eHozon(KP.blob, KP.url, "natsume-kanpou.jpg"); $("okNote").textContent = k.mada ? "札を作っています。少し待って、もう一度押してください。" : k.dl ? "漢方の名前の札を保存しました。" : ""; },
     copy: function () { okCopy().then(function (ok) { $("okNote").textContent = ok ? "文とリンクをコピーしました。" : "コピーできませんでした。"; }); }
   };
   $("shareBtn").addEventListener("click", function () {
     $("okKiri").hidden = S.lost; // 占い師が負けたときは、体質の名前が出ていない
     okKoushin();
+    $("okKanpou").hidden = !kpAri(); // 漢方の名前を「知りたい」と答えた人にだけ
+    if (kpAri()) kpKoushin();
     $("okuru").hidden = false;
   });
   $("okNamae").addEventListener("change", okKoushin);
