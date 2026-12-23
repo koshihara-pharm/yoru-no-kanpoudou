@@ -1913,7 +1913,7 @@
     let n = LOG.length - 1;
     if (LOG[n].k === "i") n--; // 絵の一覧を出している所（丸はまだ決めていない）からは、その前のえらび（カード）までもどる
     const nokosu = LOG.slice(0, n);
-    try { sessionStorage.setItem(MODORU_KEY, JSON.stringify({ log: nokosu, oto: SND.on })); } catch (err) { return; }
+    try { sessionStorage.setItem(MODORU_KEY, JSON.stringify({ log: nokosu, oto: SND.on, kiroku: $("kirokuOk").checked })); } catch (err) { return; }
     location.reload();
   });
   (function () {
@@ -1921,6 +1921,7 @@
     try { m = JSON.parse(sessionStorage.getItem(MODORU_KEY) || "null"); sessionStorage.removeItem(MODORU_KEY); } catch (err) { m = null; }
     if (!m || !Array.isArray(m.log)) return;
     REPLAY = m.log;
+    $("kirokuOk").checked = m.kiroku === true; // 表紙で外した記録のしるしを、外したままにする（開きなおすと、入った形にもどって、答えが送られていた。2026-12-23）
     REPLAYING = true;
     MODOTTA = true;
     if (REPLAY.length) FAST = true;
