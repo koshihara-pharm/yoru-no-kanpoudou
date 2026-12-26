@@ -25,6 +25,7 @@
   let MODOTTA = false; // 「戻る」で開きなおした所か
   let REPLAYING = false; // 早送りの途中か
   function replayOwari() {
+    KUJI_MODORU = null; // 早送りが終わったら、前のくじは、もう使わない（次に「もう一度」を押したら、引きなおす）
     REPLAY = []; REPLAYING = false; FAST = FAST0; modoruMiseru();
     if (MODOTTA) { // もどった先の画面で、ひとこと出す
       MODOTTA = false;
@@ -46,7 +47,10 @@
   // 戻るボタンでやりなおしても、さいごの答えだけが残る（S は、やりなおすたびに作りなおすので）。表紙のしるしを外した人の分は、どこにも送らない
   function shirushi(k, v) { (S.tag = S.tag || {})[k] = v; }
   let SHIRUSHI_MAE = "";
+  // 外へ送るのは、公開のページで開いたときだけ（2026-12-23）。パソコンの中や、家の Wi-Fi で試した分が、記録にまざらないように。公開の場所を変えたら、ここも直す
+  const HONBAN = location.hostname === "koshihara-pharm.github.io";
   function formOkuru(v) {
+    if (!HONBAN) return;
     const K = TU.okuriKou || {}, body = new URLSearchParams();
     Object.keys(v).forEach(function (k) { if (K[k] && v[k] !== "") body.append(K[k], v[k]); });
     try { fetch(TU.okuriSaki, { method: "POST", mode: "no-cors", body: body }).catch(function () {}); } catch (err) { /* 送れなくても、止めない */ }
@@ -233,7 +237,7 @@
 
   // せりふに書いた、顔の印（{tere} 照れる / {naisho} ないしょ / {minai} 見ない / {miokuri} 見送る。docs/23）。
   // 印のある所まで文字が出たら、その顔の絵になる。印のない次のせりふで、「待つ」に戻る
-  const KAO = { tere: 1, naisho: 1, minai: 1, miokuri: 1 };
+  const KAO = { tere: 1, naisho: 1, minai: 1, miokuri: 1, jii: 1 };
   let kaoNow = false; // いま、印で顔を変えているか
   function setKao(name) {
     const im = document.querySelector(".chara img[data-f=\"" + name + "\"]");
@@ -359,7 +363,8 @@
 
   // いくつも選べる問い（2026-12-10）。押すたびに、つく・消える。下の「これで」で決める。選んだものを、ならびで返す
   // 点のない答え（「とくにない」「ふつう」）は、ほかと一緒には選べない
-  function chooseMulti(options, layout, okLabel) {
+  // naisho: 記録に入れない答え（月のものの問い）。戻るボタンのためには覚えるが、外へは送らない
+  function chooseMulti(options, layout, okLabel, naisho) {
     if (REPLAY.length) {
       const e = REPLAY[0];
       if (e.k === "cm" && e.is.every(function (i) { return options[i]; })) { REPLAY.shift(); LOG.push(e); yomu(e.is.map(function (i) { return options[i].label; }).join("・")); $("answers").innerHTML = ""; return Promise.resolve(e.is.map(function (i) { return options[i]; })); }
@@ -405,7 +410,7 @@
         const picked = options.filter(function (o) { return on.indexOf(o) !== -1; });
         box.innerHTML = "";
         NAT("answered");
-        logPush({ k: "cm", is: picked.map(function (o) { return options.indexOf(o); }) });
+        logPush(naisho ? { k: "cm", is: picked.map(function (o) { return options.indexOf(o); }), x: 1 } : { k: "cm", is: picked.map(function (o) { return options.indexOf(o); }) });
         yomu(picked.map(function (o) { return o.label; }).join("・"));
         res(picked);
       });
@@ -524,6 +529,7 @@
 
   function reset() {
     LOG = []; YOMERU = [];
+    kujiHiku();
     delete scene.dataset.sumi;
     S = {
       scores: ORDER.reduce(function (o, t) { o[t] = 0; return o; }, {}),
@@ -557,9 +563,16 @@
   // せりふの窓に、見本の図を出す（空の文字なら、しまう）
   function mihon(src) { const el = $("mihon"); if (src) el.src = src; el.hidden = !src; }
 
-  // 点の高い順に並べた体質（同じ点なら ORDER の順）
+  // 点の高い順に並べた体質。同じ点なら、くじの順（2026-12-26。前は、いつも ORDER の順で、気虚が先になっていた）
+  // くじは、はじめるたびに1回だけ引く。戻るボタンで開きなおしたときは、前のくじを使う（まぜた絵が、入れかわらないように）
+  let KUJI = null, KUJI_MODORU = null;
+  function kujiHiku() {
+    const ok = KUJI_MODORU && ORDER.every(function (t) { return typeof KUJI_MODORU[t] === "number"; });
+    if (ok) KUJI = KUJI_MODORU;
+    else { KUJI = {}; shuffled(ORDER).forEach(function (t, i) { KUJI[t] = i; }); }
+  }
   function ranked() {
-    return ORDER.slice().sort(function (a, b) { return S.scores[b] - S.scores[a] || ORDER.indexOf(a) - ORDER.indexOf(b); });
+    return ORDER.slice().sort(function (a, b) { return S.scores[b] - S.scores[a] || KUJI[a] - KUJI[b]; });
   }
   function top() { return ranked()[0]; }
 
@@ -1378,6 +1391,25 @@
         shirushi("toi_" + q.name, os.map(function (o) { return o.label; }));
         await sleep(160);
       }
+      // 月のものの問い（data.js の toiOnna）。はじめの札で、月のものが「ある」と答えた人にだけ聞く。
+      // この答えは、しるし（Clarity・フォーム）にも、押したものの記録にも、入れない
+      const TO = D.toiOnna;
+      if (TO && matches(TO.when)) {
+        await say(TO.mae, "soft");
+        for (const q of TO.toi) {
+          await speak(q.text);
+          const os = await chooseMulti(q.options, "two", D.toiOk, true);
+          os.forEach(function (o) {
+            addW(o.w);
+            if (o.tell) S.answers.push({ sc: { name: q.name, eye: o.eye || q.eye }, o: o });
+          });
+          pulse();
+          SND.answer(S.asked);
+          rec("問い", q.name + ": " + os.map(function (o) { return o.label; }).join("・"));
+          await sleep(160);
+        }
+        await say(TO.ato, "soft");
+      }
     },
     // カードを、1枚ずつめくる（2026-11-28）。点の高い順。カードには、絵・呼び名・全体像の3行。体質の名前は見せない
     card: async function () {
@@ -1775,7 +1807,7 @@
       yonda: yonda,
       oshieta: oshieta,
       kotoba: kotobaMo ? S.kotoba : "",
-      kiroku: JSON.stringify({ han: D.han, osu: LOG.filter(function (e) { return e.k !== "p"; }), ate: S.bodyMarks, yomu: YOMERU, tag: S.tag || {} })
+      kiroku: JSON.stringify({ han: D.han, osu: LOG.filter(function (e) { return e.k !== "p" && !e.x; }), ate: S.bodyMarks, yomu: YOMERU, tag: S.tag || {} })
     };
     S.okutta = true; // 終わりの画面で、もう1行送らないように
     formOkuru(v);
@@ -1861,7 +1893,7 @@
     // 数えあげる
     const el = $("rateNum"), t0 = performance.now(), dur = FAST ? 1 : 900;
     (function up(now) {
-      const k = Math.min(1, (now - t0) / dur);
+      const k = Math.max(0, Math.min(1, (now - t0) / dur)); // 0 より下にしない（はじめの一瞬、マイナスの数が出ることがあった）
       el.textContent = String(Math.round(S.rate * k));
       if (k < 1) requestAnimationFrame(up);
     })(t0);
@@ -1891,7 +1923,7 @@
     document.querySelectorAll(".cover-note").forEach(function (p) { p.textContent = p.textContent.replace("名前なしで送られます。", "名前なしで送られます。" + kirokuBun).replace("答えた内容は、どこにも送られず、保存もされません。", kirokuBun); });
   }
   function kirokuHajimeru() {
-    if (!TU.clarityId || !$("kirokuOk").checked || window.clarity) return;
+    if (!HONBAN || !TU.clarityId || !$("kirokuOk").checked || window.clarity) return;
     window.clarity = function () { (window.clarity.q = window.clarity.q || []).push(arguments); };
     const s = document.createElement("script");
     s.async = true; s.src = "https://www.clarity.ms/tag/" + encodeURIComponent(TU.clarityId);
@@ -1913,7 +1945,7 @@
     let n = LOG.length - 1;
     if (LOG[n].k === "i") n--; // 絵の一覧を出している所（丸はまだ決めていない）からは、その前のえらび（カード）までもどる
     const nokosu = LOG.slice(0, n);
-    try { sessionStorage.setItem(MODORU_KEY, JSON.stringify({ log: nokosu, oto: SND.on, kiroku: $("kirokuOk").checked })); } catch (err) { return; }
+    try { sessionStorage.setItem(MODORU_KEY, JSON.stringify({ log: nokosu, oto: SND.on, kiroku: $("kirokuOk").checked, kuji: KUJI })); } catch (err) { return; }
     location.reload();
   });
   (function () {
@@ -1921,6 +1953,7 @@
     try { m = JSON.parse(sessionStorage.getItem(MODORU_KEY) || "null"); sessionStorage.removeItem(MODORU_KEY); } catch (err) { m = null; }
     if (!m || !Array.isArray(m.log)) return;
     REPLAY = m.log;
+    KUJI_MODORU = m.kuji || null; // 同じ点のときの順（くじ）も、前のまま
     $("kirokuOk").checked = m.kiroku === true; // 表紙で外した記録のしるしを、外したままにする（開きなおすと、入った形にもどって、答えが送られていた。2026-12-23）
     REPLAYING = true;
     MODOTTA = true;

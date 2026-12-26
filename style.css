@@ -58,7 +58,8 @@ button { font-family: inherit; cursor: pointer; }
 .scene[data-face="tere"] img[data-f="tere"],
 .scene[data-face="naisho"] img[data-f="naisho"],
 .scene[data-face="minai"] img[data-f="minai"],
-.scene[data-face="miokuri"] img[data-f="miokuri"] { opacity: 1; }
+.scene[data-face="miokuri"] img[data-f="miokuri"],
+.scene[data-face="jii"] img[data-f="jii"] { opacity: 1; }
 /* 動くなつめ君（natsume.js）。読みこめたら .live がつき、「待つ」の絵のかわりに出る */
 .chara canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; pointer-events: none; }
 .scene.live[data-face="matsu"] canvas { opacity: 1; }
@@ -79,6 +80,8 @@ button { font-family: inherit; cursor: pointer; }
 .scene[data-face="naisho"] .orb { left: 54.6%; top: 41.9%; }
 .scene[data-face="minai"] .orb { left: 53.5%; top: 42.5%; }
 .scene[data-face="miokuri"] .orb { left: 54.7%; top: 41.4%; }
+/* じーっと見る顔は、指が水晶の前に来る。動く水晶は出さずに、絵の水晶を見せる */
+.scene[data-face="jii"] .orb { display: none; }
 /* くもり: はじめは水晶が暗くにごっていて、答えるたびに晴れていく */
 .mist { position: absolute; inset: 21%; border-radius: 50%; background: radial-gradient(circle at 50% 55%, rgba(24,16,40,0.9) 0%, rgba(30,20,48,0.78) 55%, rgba(30,20,48,0) 74%); opacity: calc(0.92 * (1 - var(--clear))); transition: opacity 0.9s; }
 .glow { position: absolute; inset: 0; border-radius: 50%;
@@ -544,3 +547,13 @@ button { font-family: inherit; cursor: pointer; }
 .e-miseru p { margin: 0; text-align: center; font-size: 14px; line-height: 1.6; color: var(--gold-soft); }
 .e-miseru img { max-width: 100%; max-height: 74vh; border: 1px solid var(--gold); border-radius: 3px; -webkit-touch-callout: default; user-select: auto; }
 .e-miseru .ok-tojiru { font-size: 15px; color: var(--paper); }
+
+/* ---------- 7つの問い（2026-12-26）: 舌の絵7枚のならびと、答えの折り返し ---------- */
+/* 8つの問いのためし（2026-12-26）。舌のおもて: 7つの絵と「わからない」を、4つずつ、2段に並べる */
+.answers.zu7 { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+.answers.zu7 .btn.with-icon { font-size: 12px; padding: 3px 3px 5px; gap: 3px; line-height: 1.25; letter-spacing: -0.02em; }
+.answers.zu7 .btn.with-icon span { min-height: 2.5em; display: grid; place-items: center; }
+/* 「わからない」も、絵と同じ大きさの、ますにする */
+.answers.zu7 .btn.quiet { grid-column: auto; font-size: 12.5px; padding: 4px; opacity: 1; display: grid; place-items: center; }
+/* 問いの答え: 行は「、」の所で折る（1文字だけ次の行に落ちるのを、ふせぐ）。10文字までは、1行におさまる大きさにする */
+.answers.multi .btn:not(.kimeru) { word-break: keep-all; overflow-wrap: anywhere; font-size: 15.5px; padding-left: 6px; padding-right: 6px; }
